@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.vault_pass)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.tfstate)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(ansible-vault view:*)",
+      "Bash(ansible-vault decrypt:*)"
+    ],
+    "ask": [
+      "Bash(terraform apply:*)",
+      "Bash(terraform destroy:*)",
+      "Bash(make aplicar:*)",
+      "Bash(make nube-aplicar:*)",
+      "Bash(make nube-destruir:*)",
+      "Bash(git push:*)",
+      "Bash(gh pr merge:*)"
+    ]
+  }
+}

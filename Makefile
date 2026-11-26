@@ -1,0 +1,48 @@
+# Punto de entrada único del Proyecto RAÍZ
+EQUIPO   ?= e03
+ENTORNO  ?= lan
+LIMITE   ?=
+PLAYBOOK := configuracion/site.yml
+VAULT    := $(if $(wildcard .vault_pass),--vault-password-file .vault_pass,--ask-vault-pass)
+ANSIBLE  := ansible-playbook -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT)
+
+.PHONY: ayuda deps ping lint probar aplicar vault-crear vault-editar nube-plan nube-aplicar nube-destruir verificar
+
+ayuda: ## Muestra esta ayuda
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n",$$1,$$2}'
+
+deps: ## Instala colecciones de Ansible
+	ansible-galaxy collection install -r requirements.yml
+
+verificar: ## Revisa que el nodo de control tenga las herramientas
+	./scripts/verificar-entorno.sh
+
+ping: ## Verifica conectividad con todas las VMs (Linux y Windows)
+	ansible -i inventario/hosts.yml -e entorno=$(ENTORNO) linux -m ansible.builtin.ping
+	ansible -i inventario/hosts.yml -e entorno=$(ENTORNO) windows -m ansible.windows.win_ping
+
+lint: ## Revisa sintaxis y buenas prácticas
+	ansible-playbook -i inventario/hosts.yml --syntax-check $(PLAYBOOK)
+	-ansible-lint configuracion/
+
+probar: ## Aplica solo a un host: make probar LIMITE=ben-coa-nas01
+	@test -n "$(LIMITE)" || (echo "Indica LIMITE=<host>"; exit 1)
+	$(ANSIBLE) $(PLAYBOOK) --limit $(LIMITE)
+
+aplicar: ## (Orquestador) Aplica toda la configuración
+	$(ANSIBLE) $(PLAYBOOK)
+
+vault-crear: ## Crea el archivo cifrado de secretos
+	ansible-vault create inventario/group_vars/all/vault.yml $(VAULT)
+
+vault-editar: ## Edita los secretos
+	ansible-vault edit inventario/group_vars/all/vault.yml $(VAULT)
+
+nube-plan: ## Terraform plan de la nube
+	cd aprovisionamiento/nube && terraform init && terraform plan -var equipo=$(EQUIPO)
+
+nube-aplicar: ## Terraform apply de la nube
+	cd aprovisionamiento/nube && terraform apply -var equipo=$(EQUIPO)
+
+nube-destruir: ## Destruye los recursos de nube
+	cd aprovisionamiento/nube && terraform destroy -var equipo=$(EQUIPO)

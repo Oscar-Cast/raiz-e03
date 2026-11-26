@@ -1,0 +1,9 @@
+---
+# Ficha Maestra v2.0, sección 6.3
+sitios:
+  HQ-XAL:  { bloque: 10.10.0.0/20,  servidores: 10.10.1.0/24,  usuarios: 10.10.2.0/24,  gestion: 10.10.15.0/24 }
+  BEN-COA: { bloque: 10.10.16.0/20, servidores: 10.10.17.0/24, usuarios: 10.10.18.0/24, gestion: 10.10.31.0/24 }
+  BEN-HUA: { bloque: 10.10.32.0/20, servidores: 10.10.33.0/24, usuarios: 10.10.34.0/24, gestion: 10.10.47.0/24 }
+  BEN-COR: { bloque: 10.10.48.0/20, servidores: 10.10.49.0/24, usuarios: 10.10.50.0/24, gestion: 10.10.63.0/24 }
+  NUBE:    { bloque: 10.20.0.0/16,  app: 10.20.1.0/24, datos: 10.20.2.0/24, gestion: 10.20.15.0/24 }
+laboratorio_iac: 10.10.240.0/20

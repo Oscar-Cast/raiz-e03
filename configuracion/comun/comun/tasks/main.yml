@@ -1,0 +1,36 @@
+---
+- name: Nombre de host según la ficha
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Entrada en /etc/hosts con el FQDN interno
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1 {{ inventory_hostname }}.{{ dominio_interno }} {{ inventory_hostname }}"
+
+- name: Zona horaria
+  community.general.timezone:
+    name: "{{ zona_horaria }}"
+
+- name: Paquetes base
+  ansible.builtin.apt:
+    name: [chrony, curl, ca-certificates, sudo, python3, vim, htop]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Chrony activo
+  ansible.builtin.service:
+    name: chrony
+    state: started
+    enabled: true
+
+- name: SSH sin contraseña ni root
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-raiz.conf
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+    mode: "0644"
+  notify: Reiniciar ssh

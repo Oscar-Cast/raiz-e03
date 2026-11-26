@@ -1,0 +1,16 @@
+// Política de acceso de la tailnet del equipo (Admin console → Access controls).
+// Reemplaza los correos por las cuentas con las que cada quien entró a Tailscale.
+// Efecto: las tres personas alcanzan las VMs (tag:raiz) por SSH/WinRM y servicios,
+// las VMs se ven entre sí, pero NADIE puede entrar a las laptops de los demás.
+{
+  "groups": {
+    "group:equipo": ["orquestador@example.com", "fatima@example.com", "abdel@example.com"]
+  },
+  "tagOwners": {
+    "tag:raiz": ["group:equipo"]
+  },
+  "acls": [
+    { "action": "accept", "src": ["group:equipo"], "dst": ["tag:raiz:*"] },
+    { "action": "accept", "src": ["tag:raiz"],     "dst": ["tag:raiz:*"] }
+  ]
+}

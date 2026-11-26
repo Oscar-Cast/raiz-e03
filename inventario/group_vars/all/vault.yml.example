@@ -1,0 +1,9 @@
+---
+# Copia de ejemplo. El real se crea con `make vault-crear` y queda CIFRADO.
+# Nunca subas este archivo con valores reales sin cifrar.
+vault_ldap_admin_password: <SECRETO>
+vault_ad_safemode_password: <SECRETO>
+vault_ad_admin_password: <SECRETO>
+vault_idp_admin_password: <SECRETO>
+vault_correo_relay_password: <SECRETO>
+vault_db_password: <SECRETO>

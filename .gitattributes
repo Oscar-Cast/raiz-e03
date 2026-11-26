@@ -1,0 +1,5 @@
+# Los scripts y la configuración corren en Linux: forzar LF aunque se clone en Windows
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary

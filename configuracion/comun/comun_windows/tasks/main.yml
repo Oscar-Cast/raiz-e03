@@ -1,0 +1,13 @@
+---
+- name: Zona horaria (Central Standard Time (Mexico))
+  community.windows.win_timezone:
+    timezone: Central Standard Time (Mexico)
+
+- name: Nombre de equipo según la ficha (máx. 15 caracteres NetBIOS)
+  ansible.windows.win_hostname:
+    name: "{{ inventory_hostname }}"
+  register: nombre_win
+
+- name: Reiniciar si cambió el nombre
+  ansible.windows.win_reboot:
+  when: nombre_win.reboot_required

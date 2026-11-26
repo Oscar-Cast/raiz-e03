@@ -1,0 +1,25 @@
+---
+equipo: e03                     # <-- su número de equipo
+entorno: lan                        # lan/final = IPs de la ficha (misma red) · dev = por Tailscale
+tailnet_sufijo: ""                  # p. ej. ".tail1234.ts.net" si MagicDNS no resuelve el nombre corto
+
+# Cómo alcanza Ansible a cada host
+ansible_host: "{{ ip_ficha if entorno in ['lan', 'final'] else inventory_hostname ~ tailnet_sufijo }}"
+
+dominio_publico: litoralcafe.mx
+dominio_interno: int.litoralcafe.mx
+dominio_lab: lab.litoralcafe.mx
+dominio_ad: ad.litoralcafe.mx
+netbios_ad: LITORAL
+dkim_selector: raiz2026
+zona_horaria: America/Mexico_City
+
+ldap_base_dn: dc=litoralcafe,dc=mx
+idp_realm: litoralcafe
+idp_clientes_oidc: [portal-trazabilidad, tienda, monitoreo, webmail]
+
+etiquetas_nube:
+  proyecto: raiz
+  equipo: "{{ equipo }}"
+  responsable: "<matricula>"
+  expira: "2027-02-28"

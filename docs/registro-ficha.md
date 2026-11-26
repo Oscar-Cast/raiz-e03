@@ -1,0 +1,28 @@
+# Registro de datos nuevos (regla "Registrar lo nuevo" de la ficha)
+
+Todo nombre, IP o dato técnico que no estaba en la Ficha Maestra v2.0 se anota aquí en el
+mismo PR que lo introduce.
+
+## IPs fijas asignadas (rango .10–.49 de servidores)
+
+| Host | IP | Sitio | Unidad | Responsable |
+|---|---|---|---|---|
+| hq-xal-ctl01 | 10.10.1.10 | HQ-XAL | U2/U8 | orquestador |
+| hq-xal-mon01 | 10.10.1.11 | HQ-XAL | U1 | Abdel |
+| hq-xal-ldap01 | 10.10.1.12 | HQ-XAL | U5 | Fátima |
+| hq-xal-idp01 | 10.10.1.13 | HQ-XAL | U5 | Fátima |
+| hq-xal-hv01 | 10.10.1.14 | HQ-XAL | U6 | Abdel |
+| ben-coa-srv01 | 10.10.17.10 | BEN-COA | heredado | Abdel |
+| ben-coa-mail01 | 10.10.17.11 | BEN-COA | U3 | Fátima |
+| ben-coa-nas01 | 10.10.17.12 | BEN-COA | U4 | Abdel |
+| ben-cor-dc01 | 10.10.49.10 | BEN-COR | U5 | Fátima |
+| ben-cor-mail01 | 10.10.49.11 | BEN-COR | U3 | Fátima |
+| nube-app01 | 10.20.1.10 | NUBE | U7 | orquestador |
+| nube-db01 | 10.20.2.10 | NUBE | U7 | orquestador |
+
+## Otros datos
+
+| Dato | Valor | Motivo |
+|---|---|---|
+| Usuario de automatización | `ansible` (Linux y Windows) | Cuenta técnica para Ansible por SSH |
+| Red de interconexión de laboratorio | Tailscale, etiqueta `tag:raiz` | VMs repartidas en tres laptops (ver ADR 0001) |

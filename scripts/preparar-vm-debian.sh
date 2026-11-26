@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Prepara una VM Debian 13 recién instalada para que el orquestador la administre.
+# Se ejecuta DENTRO de la VM, como root. Dos modos:
+#
+#   MODO LAN (los tres en la misma red; recomendado cuando trabajan juntos):
+#     La VM necesita 2 adaptadores: 1) NAT (internet)  2) Puente/Bridged (red del equipo).
+#     MODO=lan IP_FICHA=10.10.17.12 bash preparar-vm-debian.sh <nombre-host> <usuarios-github...>
+#
+#   MODO TAILSCALE (cada quien en su casa):
+#     export TS_AUTHKEY='tskey-auth-...'
+#     bash preparar-vm-debian.sh <nombre-host> <usuario-github-orquestador> [otros-usuarios-github...]
+#
+# Ejemplo:
+#   bash preparar-vm-debian.sh ben-coa-nas01 usuario-orquestador usuario-abdel
+#
+# Qué hace: nombre de host, usuario "ansible" con sudo sin contraseña y las llaves SSH públicas
+# de los usuarios de GitHub indicados, y une la VM a la tailnet con la etiqueta tag:raiz.
+set -euo pipefail
+
+if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root (su -)"; exit 1; fi
+if [[ $# -lt 2 ]]; then
+  echo "Uso: $0 <nombre-host> <usuario-github> [usuario-github...]"; exit 1
+fi
+NOMBRE="$1"; shift
+if ! [[ "$NOMBRE" =~ ^(hq-xal|ben-coa|ben-hua|ben-cor|nube)-(srv|hv|mon|mail|nas|ldap|dc|idp|app|db|ctl)[0-9]{2}$ ]]; then
+  echo "El nombre '$NOMBRE' no sigue la convención <sitio>-<funcion><nn> de la ficha"; exit 1
+fi
+MODO="${MODO:-tailscale}"
+if [[ "$MODO" == lan ]]; then
+  : "${IP_FICHA:?Define IP_FICHA con la IP de la ficha para este host (ver inventario/hosts.yml)}"
+else
+  : "${TS_AUTHKEY:?Define TS_AUTHKEY con la llave de Tailscale, o usa MODO=lan}"
+fi
+
+echo "==> Paquetes base"
+apt-get update -qq
+apt-get install -y -qq sudo openssh-server python3 curl ca-certificates
+
+echo "==> Nombre de host: $NOMBRE"
+hostnamectl set-hostname "$NOMBRE"
+sed -i "/^127\.0\.1\.1/d" /etc/hosts
+echo "127.0.1.1 $NOMBRE.int.litoralcafe.mx $NOMBRE" >> /etc/hosts
+
+echo "==> Usuario ansible"
+id ansible &>/dev/null || useradd -m -s /bin/bash ansible
+echo 'ansible ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ansible
+chmod 440 /etc/sudoers.d/ansible
+install -d -m 700 -o ansible -g ansible /home/ansible/.ssh
+: > /home/ansible/.ssh/authorized_keys
+for u in "$@"; do
+  echo "    llaves de github.com/$u"
+  curl -fsSL "https://github.com/$u.keys" >> /home/ansible/.ssh/authorized_keys
+done
+chown ansible:ansible /home/ansible/.ssh/authorized_keys
+chmod 600 /home/ansible/.ssh/authorized_keys
+[[ -s /home/ansible/.ssh/authorized_keys ]] || { echo "No se descargó ninguna llave"; exit 1; }
+
+if [[ "$MODO" == lan ]]; then
+  echo "==> IP de la ficha en el adaptador puente"
+  # El segundo adaptador Ethernet (el primero es NAT con internet)
+  IFACE="${IFACE:-$(ls /sys/class/net | grep -E '^(en|eth)' | sort | sed -n 2p)}"
+  [[ -n "$IFACE" ]] || { echo "No encontré un segundo adaptador. Agrega uno en modo Puente o define IFACE=..."; exit 1; }
+  cat > /etc/network/interfaces.d/raiz-lan <<EOF2
+# Red del equipo RAIZ: todo 10.10.0.0/16 en el mismo segmento (laboratorio)
+auto $IFACE
+iface $IFACE inet static
+    address $IP_FICHA/16
+EOF2
+  ifdown "$IFACE" 2>/dev/null || true
+  ifup "$IFACE"
+  systemctl enable --now ssh
+  echo; echo "Listo. $NOMBRE responde en $IP_FICHA ($IFACE)."
+else
+  echo "==> Tailscale"
+  command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
+  tailscale up --authkey="$TS_AUTHKEY" --hostname="$NOMBRE" --advertise-tags=tag:raiz
+  unset TS_AUTHKEY
+  systemctl enable --now ssh
+  echo; echo "Listo. IP de Tailscale: $(tailscale ip -4)"
+fi
+echo "Avisa en el issue de arranque que '$NOMBRE' está lista."

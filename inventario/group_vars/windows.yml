@@ -1,0 +1,5 @@
+---
+# Windows Server 2025 administrado por SSH (OpenSSH integrado) con PowerShell
+ansible_connection: ssh
+ansible_shell_type: powershell
+ansible_user: ansible

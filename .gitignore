@@ -1,0 +1,25 @@
+# Secretos y llaves
+.vault_pass
+.vault_pass*
+*.pem
+*.key
+id_*
+!id_*.pub
+*.tfvars
+!*.tfvars.example
+
+# Estado de Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+
+# Archivos personales de Claude Code
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Varios
+*.retry
+.venv/
+__pycache__/
+.DS_Store
