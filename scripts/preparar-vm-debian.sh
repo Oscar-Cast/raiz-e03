@@ -18,6 +18,8 @@
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root (su -)"; exit 1; fi
+# Con "su" sin guion el PATH no trae /usr/sbin (useradd, ifup, ...)
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 if [[ $# -lt 2 ]]; then
   echo "Uso: $0 <nombre-host> <usuario-github> [usuario-github...]"; exit 1
 fi
@@ -34,7 +36,9 @@ fi
 
 echo "==> Paquetes base"
 apt-get update -qq
-apt-get install -y -qq sudo openssh-server python3 curl ca-certificates ifupdown
+apt-get install -y -qq sudo openssh-server python3 curl ca-certificates
+# ifupdown solo si no hay ningún ifup: en Proxmox ya está ifupdown2 e instalar ifupdown lo quitaría
+dpkg -s ifupdown2 >/dev/null 2>&1 || command -v ifup >/dev/null || apt-get install -y -qq ifupdown
 
 echo "==> Nombre de host: $NOMBRE"
 hostnamectl set-hostname "$NOMBRE"
