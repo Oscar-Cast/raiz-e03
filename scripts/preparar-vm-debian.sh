@@ -34,7 +34,9 @@ fi
 
 echo "==> Paquetes base"
 apt-get update -qq
-apt-get install -y -qq sudo openssh-server python3 curl ca-certificates ifupdown
+apt-get install -y -qq sudo openssh-server python3 curl ca-certificates
+# ifupdown solo si no hay ningún ifup: en Proxmox ya está ifupdown2 e instalar ifupdown lo quitaría
+command -v ifup >/dev/null || apt-get install -y -qq ifupdown
 
 echo "==> Nombre de host: $NOMBRE"
 hostnamectl set-hostname "$NOMBRE"
