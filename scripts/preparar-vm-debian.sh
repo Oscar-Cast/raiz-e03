@@ -82,7 +82,10 @@ if [[ "$MODO" == lan ]]; then
     done
     nmcli general reload conf 2>/dev/null || systemctl reload NetworkManager
     nmcli device set "$IFACE" managed no
-    ip -4 addr flush dev "$IFACE" scope global
+    # Quita lo que dejó NetworkManager (p. ej. la IP del router) pero no la de la ficha
+    for dir in $(ip -4 -o addr show dev "$IFACE" scope global | awk '{print $4}'); do
+      [[ "$dir" == "$IP_FICHA/16" ]] || ip addr del "$dir" dev "$IFACE"
+    done
   fi
 
   cat > /etc/network/interfaces.d/raiz-lan <<EOF2
