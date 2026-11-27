@@ -34,7 +34,7 @@ fi
 
 echo "==> Paquetes base"
 apt-get update -qq
-apt-get install -y -qq sudo openssh-server python3 curl ca-certificates
+apt-get install -y -qq sudo openssh-server python3 curl ca-certificates ifupdown
 
 echo "==> Nombre de host: $NOMBRE"
 hostnamectl set-hostname "$NOMBRE"
@@ -60,6 +60,31 @@ if [[ "$MODO" == lan ]]; then
   # El segundo adaptador Ethernet (el primero es NAT con internet)
   IFACE="${IFACE:-$(ls /sys/class/net | grep -E '^(en|eth)' | sort | sed -n 2p)}"
   [[ -n "$IFACE" ]] || { echo "No encontré un segundo adaptador. Agrega uno en modo Puente o define IFACE=..."; exit 1; }
+  NAT_IFACE="${NAT_IFACE:-$(ls /sys/class/net | grep -E '^(en|eth)' | sort | sed -n 1p)}"
+  [[ "$NAT_IFACE" != "$IFACE" ]] || { echo "IFACE y NAT_IFACE son la misma tarjeta ($IFACE)"; exit 1; }
+
+  if systemctl is-active --quiet NetworkManager; then
+    # Instalación con escritorio: NetworkManager toma ambas tarjetas (a veces solo la puente,
+    # con DHCP del router). Dejamos la NAT a NetworkManager y la puente a ifupdown.
+    echo "==> NetworkManager: $NAT_IFACE por DHCP (NAT), $IFACE fuera de NetworkManager"
+    if ! nmcli -g NAME connection show | grep -qx raiz-nat; then
+      nmcli connection add type ethernet ifname "$NAT_IFACE" con-name raiz-nat \
+        ipv4.method auto connection.autoconnect yes connection.autoconnect-priority 100 >/dev/null
+    fi
+    nmcli -g NAME connection show --active | grep -qx raiz-nat || nmcli connection up raiz-nat >/dev/null
+    install -d /etc/NetworkManager/conf.d
+    printf '[keyfile]\nunmanaged-devices=interface-name:%s\n' "$IFACE" > /etc/NetworkManager/conf.d/raiz-lan.conf
+    # Borra los perfiles de NetworkManager atados a la tarjeta puente (p. ej. "Wired connection 1")
+    nmcli -g UUID connection show | while read -r uuid; do
+      [[ "$(nmcli -g connection.interface-name connection show "$uuid")" == "$IFACE" ]] && nmcli connection delete "$uuid" >/dev/null
+      [[ "$(nmcli -g GENERAL.DEVICES connection show "$uuid" 2>/dev/null)" == "$IFACE" ]] && nmcli connection delete "$uuid" >/dev/null
+      true
+    done
+    nmcli general reload conf 2>/dev/null || systemctl reload NetworkManager
+    nmcli device set "$IFACE" managed no
+    ip -4 addr flush dev "$IFACE" scope global
+  fi
+
   cat > /etc/network/interfaces.d/raiz-lan <<EOF2
 # Red del equipo RAIZ: todo 10.10.0.0/16 en el mismo segmento (laboratorio)
 auto $IFACE
