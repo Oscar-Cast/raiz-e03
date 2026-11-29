@@ -1,0 +1,37 @@
+---
+- name: Descargar el instalador (verificado por SHA-256)
+  ansible.windows.win_get_url:
+    url: "{{ correo_hmail_url }}"
+    dest: 'C:\Windows\Temp\hMailServer-{{ correo_hmail_version }}-x64.exe'
+    checksum: "{{ correo_hmail_sha256 }}"
+    checksum_algorithm: sha256
+
+- name: Instalación desatendida
+  ansible.windows.win_command:
+    argv:
+      - 'C:\Windows\Temp\hMailServer-{{ correo_hmail_version }}-x64.exe'
+      - /VERYSILENT
+      - /SUPPRESSMSGBOXES
+      - /NORESTART
+      - /LOG=C:\Windows\Temp\hmailserver-setup.log
+      - "/ADMINPASSWORD={{ vault_correo_hmail_admin_password }}"
+    creates: '{{ correo_hmail_dir }}\Bin\hMailServer.exe'
+  no_log: true
+
+- name: Servicio en automático y corriendo
+  ansible.windows.win_service:
+    name: hMailServer
+    start_mode: auto
+    state: started
+
+- name: Firewall para los puertos de correo
+  community.windows.win_firewall_rule:
+    name: "RAIZ correo TCP {{ item }}"
+    localport: "{{ item }}"
+    protocol: tcp
+    direction: in
+    action: allow
+    profiles: [domain, private]
+    state: present
+    enabled: true
+  loop: "{{ correo_puertos }}"

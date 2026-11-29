@@ -26,3 +26,6 @@ mismo PR que lo introduce.
 |---|---|---|
 | Usuario de automatización | `ansible` (Linux y Windows) | Cuenta técnica para Ansible por SSH |
 | Red de interconexión de laboratorio | Tailscale, etiqueta `tag:raiz` | VMs repartidas en tres laptops (ver ADR 0001) |
+| Servidor de correo Windows | hMailServer 5.7.2 en ben-cor-mail01; puertos 25, 587 y 143 | Ver ADR 0002 |
+| Políticas de correo de litoralcafe.mx | SPF `v=spf1 mx -all`; DMARC `p=quarantine`, informes a `dmarc@litoralcafe.mx`; DKIM RSA 2048 SHA-256 | Que el correo de la empresa no caiga en spam (U3) |
+| Secretos nuevos de correo | `vault_correo_hmail_admin_password`, `vault_correo_dkim_privada` | Administración de hMailServer y firma DKIM reproducible al reconstruir |

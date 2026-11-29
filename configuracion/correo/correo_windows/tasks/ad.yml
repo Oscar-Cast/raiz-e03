@@ -1,0 +1,14 @@
+---
+- name: DNS del adaptador de la ficha apunta al DC
+  ansible.windows.win_dns_client:
+    adapter_names: Puente-ficha
+    dns_servers: ["{{ correo_dc_ip }}"]
+
+- name: Unir ben-cor-mail01 al dominio de AD
+  microsoft.ad.membership:
+    dns_domain_name: "{{ correo_ad_dominio }}"
+    hostname: "{{ inventory_hostname }}"
+    domain_admin_user: "{{ correo_ad_admin }}@{{ correo_ad_dominio }}"
+    domain_admin_password: "{{ vault_ad_admin_password }}"
+    state: domain
+    reboot: true

@@ -1,0 +1,52 @@
+---
+# Solo laboratorio: el DC aloja la zona litoralcafe.mx para validar MX/SPF/DKIM/DMARC.
+- name: Llave pública DKIM (derivada de la privada en el nodo de control)
+  ansible.builtin.command:
+    cmd: openssl rsa -pubout -outform DER
+    stdin: "{{ vault_correo_dkim_privada }}"
+  delegate_to: localhost
+  register: correo_dkim_der
+  changed_when: false
+  no_log: true
+
+- name: Zona y registros de correo en el DNS del DC
+  ansible.windows.win_powershell:
+    parameters:
+      Zona: "{{ correo_dominio }}"
+      IpMail: "{{ ip_ficha }}"
+      NombreSmtp: "{{ correo_nombre_smtp }}"
+      Spf: "{{ correo_spf }}"
+      Dkim: "v=DKIM1; k=rsa; p={{ correo_dkim_der.stdout | b64encode }}"
+      Selector: "{{ correo_dkim_selector }}"
+      Dmarc: "{{ correo_dmarc }}"
+    script: |
+      param($Zona, $IpMail, $NombreSmtp, $Spf, $Dkim, $Selector, $Dmarc)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      if (-not (Get-DnsServerZone -Name $Zona -ErrorAction SilentlyContinue)) {
+        Add-DnsServerPrimaryZone -Name $Zona -ReplicationScope Domain
+        $Ansible.Changed = $true
+      }
+      $host_ = $NombreSmtp.Substring(0, $NombreSmtp.Length - $Zona.Length - 1)
+      $r = Get-DnsServerResourceRecord -ZoneName $Zona -Name $host_ -RRType A -ErrorAction SilentlyContinue
+      if (-not ($r | Where-Object { $_.RecordData.IPv4Address.IPAddressToString -eq $IpMail })) {
+        $r | Remove-DnsServerResourceRecord -ZoneName $Zona -Force -ErrorAction SilentlyContinue
+        Add-DnsServerResourceRecordA -ZoneName $Zona -Name $host_ -IPv4Address $IpMail
+        $Ansible.Changed = $true
+      }
+      $mx = Get-DnsServerResourceRecord -ZoneName $Zona -Name '@' -RRType MX -ErrorAction SilentlyContinue
+      if (-not ($mx | Where-Object { $_.RecordData.MailExchange.TrimEnd('.') -eq $NombreSmtp })) {
+        Add-DnsServerResourceRecordMX -ZoneName $Zona -Name '@' -MailExchange $NombreSmtp -Preference 10
+        $Ansible.Changed = $true
+      }
+      foreach ($t in @(@('@', $Spf), @("$Selector._domainkey", $Dkim), @('_dmarc', $Dmarc))) {
+        $actual = Get-DnsServerResourceRecord -ZoneName $Zona -Name $t[0] -RRType Txt -ErrorAction SilentlyContinue
+        $prefijo = $t[1].Split(';')[0].Split(' ')[0]
+        $mio = $actual | Where-Object { $_.RecordData.DescriptiveText -like "$prefijo*" }
+        if (-not $mio -or $mio.RecordData.DescriptiveText -ne $t[1]) {
+          $mio | Remove-DnsServerResourceRecord -ZoneName $Zona -Force -ErrorAction SilentlyContinue
+          Add-DnsServerResourceRecordTxt -ZoneName $Zona -Name $t[0] -DescriptiveText $t[1]
+          $Ansible.Changed = $true
+        }
+      }
+  delegate_to: ben-cor-dc01

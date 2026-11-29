@@ -1,0 +1,36 @@
+---
+# Dominio de correo (ficha 6.4): litoralcafe.mx con MX en mail.litoralcafe.mx
+correo_dominio: "{{ dominio_publico }}"
+correo_nombre_smtp: "mail.{{ dominio_publico }}"
+correo_dkim_selector: "{{ dkim_selector }}"
+
+# hMailServer estable (https://github.com/hmailserver/hmailserver/releases)
+correo_hmail_version: 5.7.2-B3164
+correo_hmail_url: "https://github.com/hmailserver/hmailserver/releases/download/hMailServer-5.7.2-b3164/hMailServer-5.7.2-B3164-x64.exe"
+correo_hmail_sha256: 7aeba848eff2af24baefd9f327be54534c590b29d788ca85dc5206b7a692ed3f
+correo_hmail_dir: 'C:\Program Files\hMailServer'
+correo_dkim_archivo: 'C:\ProgramData\hMailServer\dkim\{{ correo_dominio }}.pem'
+
+# Puertos abiertos en el firewall: SMTP entre servidores, envío de clientes e IMAP
+correo_puertos: [25, 587, 143]
+
+# Unión al dominio de AD y buzones validados contra AD (una baja en AD corta el correo)
+correo_unir_a_ad: true
+correo_ad_dominio: "{{ dominio_ad }}"
+correo_ad_netbios: "{{ netbios_ad }}"
+correo_dc_ip: "{{ hostvars['ben-cor-dc01'].ip_ficha }}"
+correo_ad_admin: Administrador   # Administrador del dominio en Windows es-ES
+
+# Buzones: uid de AD -> <uid>@litoralcafe.mx
+correo_buzones:
+  - turibe
+
+# Relay de salida (vacío = entrega directa). Contraseña en vault_correo_relay_password.
+correo_relay_servidor: ""
+correo_relay_puerto: 587
+correo_relay_usuario: ""
+
+# Publicar MX/SPF/DKIM/DMARC en el DNS del DC (solo laboratorio: crea la zona litoralcafe.mx ahí)
+correo_dns_en_dc: false
+correo_dmarc: "v=DMARC1; p=quarantine; rua=mailto:dmarc@{{ correo_dominio }}"
+correo_spf: "v=spf1 mx -all"
