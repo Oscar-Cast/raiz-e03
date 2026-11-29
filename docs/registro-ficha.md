@@ -26,3 +26,6 @@ mismo PR que lo introduce.
 |---|---|---|
 | Usuario de automatización | `ansible` (Linux y Windows) | Cuenta técnica para Ansible por SSH |
 | Red de interconexión de laboratorio | Tailscale, etiqueta `tag:raiz` | VMs repartidas en tres laptops (ver ADR 0001) |
+| VMs Windows de BEN-COR (VirtualBox 7.2 sobre Hyper-V) | ben-cor-dc01: 4 vCPU, 2 GB RAM, disco dinámico 32 GB, Server Core · ben-cor-mail01: 4 vCPU, 3 GB RAM, disco dinámico 40 GB, con escritorio · SATA con caché de E/S del host activada | La laptop anfitriona tiene 16 GB de RAM y poco disco; con 2 vCPU el firmware EFI se cuelga en esta laptop, y sin caché de E/S la instalación se traba |
+| Nombres de adaptadores en VMs Windows | `Puente-ficha` (IP de la ficha /16) y `NAT-internet` (solo internet, no se registra en DNS) | Identificar sin ambigüedad qué NIC usa cada servicio |
+| LAN física de las laptops | 192.168.100.0/24; cada laptop tiene ruta `10.10.0.0/16` en enlace por su Wi-Fi y cada VM ruta `192.168.100.0/24` en enlace por `Puente-ficha` | Las laptops y sus VMs se alcanzan en modo `lan` sin IPs secundarias en el Wi-Fi |
