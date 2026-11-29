@@ -1,0 +1,40 @@
+---
+# Dominio de la ficha (sección 6.5); los valores vienen de inventario/group_vars/all/main.yml
+ad_dominio: "{{ dominio_ad }}"
+ad_netbios: "{{ netbios_ad }}"
+ad_dn_base: "DC={{ ad_dominio.split('.') | join(',DC=') }}"
+
+# DNS: lo que no es de la zona del dominio se reenvía aquí.
+# 10.0.2.3 es el DNS de la NAT de VirtualBox (modo lan); en otro entorno se sobrescribe.
+ad_dns_reenviadores:
+  - 10.0.2.3
+
+# El servidor DNS solo escucha en la IP de la ficha (no en el adaptador NAT)
+ad_dns_ip_escucha: "{{ ip_ficha }}"
+
+# Estructura de la ficha: ou=personas/<...>, ou=grupos, ou=servicios
+ad_ous_personas: [xalapa, coatepec, huatusco, cordoba, itinerantes, temporales]
+ad_ous_raiz: [personas, grupos, servicios]
+
+ad_grupos:
+  - { nombre: ti, descripcion: "Tecnologías de la información" }
+  - { nombre: calidad-exportacion, descripcion: "Calidad y Exportación: solo lectura a evidencias de las tres plantas" }
+  - { nombre: planta-coatepec, descripcion: "Personal de la planta de Coatepec (BEN-COA)" }
+  - { nombre: planta-huatusco, descripcion: "Personal de la planta de Huatusco (BEN-HUA)" }
+  - { nombre: planta-cordoba, descripcion: "Personal de la planta de Córdoba (BEN-COR)" }
+
+# Usuarios. uid = inicial + primer apellido, minúsculas, sin acentos.
+# Temporales: uid con prefijo tmp- y ou temporales; expiran a fin de febrero.
+ad_usuarios:
+  - uid: turibe
+    nombre: Tomás
+    apellido: Uribe
+    ou: cordoba
+    descripcion: "Jefe de planta, Córdoba"
+    grupos: [planta-cordoba]
+
+# Bajas: uids que se deshabilitan de inmediato (incidente de U5).
+ad_usuarios_baja: []
+
+# Fin de la temporada de cosecha: 1 de marzo 00:00 (la cuenta deja de servir al terminar febrero)
+ad_expira_temporales: "{{ (now().year + (1 if now().month >= 3 else 0)) }}-03-01T00:00:00"
