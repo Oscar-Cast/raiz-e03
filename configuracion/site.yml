@@ -20,7 +20,8 @@
 
 - name: Active Directory
   hosts: ad
-  roles: []          # - active_directory
+  roles:
+    - active_directory
 
 - name: Proveedor de identidad (OIDC + MFA)
   hosts: idp
