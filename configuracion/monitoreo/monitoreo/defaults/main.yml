@@ -1,5 +1,5 @@
 ---
-# Monitoreo de RAÍZ en hq-xal-mon01 (ver docs/adr/0006-monitoreo-prometheus.md).
+# Monitoreo de RAÍZ en hq-xal-mon01 (ver docs/adr/0008-monitoreo-prometheus.md).
 # Los objetivos NO se dan de alta a mano: salen del inventario de Ansible (groups['all']).
 mon_retencion: 30d
 mon_intervalo: 30s
@@ -11,6 +11,14 @@ mon_grupos_sitio: [hq_xal, ben_coa, ben_hua, ben_cor, nube]
 mon_puerto_ssh: 22
 # Agente node_exporter solo en Linux (rol monitoreo_agente)
 mon_puerto_node: 9100
+
+# Servicios web con endpoint de salud (contrato en docs/contratos/monitoreo.md). Cada servicio
+# nuevo se agrega aquí; `cuerpo` es una expresión regular que debe aparecer en la respuesta.
+mon_servicios_web:
+  - nombre: portal-trazabilidad
+    host: nube-app01
+    url: "http://{{ hostvars['nube-app01'].ansible_host }}/salud"
+    cuerpo: '"base_de_datos": ?"ok"'
 
 # Umbrales de alertas
 mon_caido_tras: 2m           # tiempo sin responder antes de alertar

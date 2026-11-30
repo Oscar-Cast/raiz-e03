@@ -60,3 +60,15 @@ groups:
           resumen: "RAID {{ $labels.device }} degradado en {{ $labels.instance }}"
           descripcion: "El arreglo {{ $labels.device }} perdió un disco. Revisa `mdadm --detail /dev/{{ $labels.device }}`."
 {% endraw %}
+
+      # U7: el portal (u otro servicio web) no responde o su endpoint de salud reporta una falla
+      - alert: ServicioWebCaido
+        expr: probe_success{job=~"salud_.*"} == 0
+        for: {{ mon_caido_tras }}
+        labels:
+          severidad: critica
+        annotations:
+{% raw %}
+          resumen: "{{ $labels.servicio }} no está sano en {{ $labels.instance }}"
+          descripcion: "El endpoint de salud de {{ $labels.servicio }} no respondió 2xx o reportó una dependencia caída."
+{% endraw %}

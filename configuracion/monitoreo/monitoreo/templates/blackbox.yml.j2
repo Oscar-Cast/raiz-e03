@@ -12,3 +12,14 @@ modules:
       preferred_ip_protocol: ip4
       query_response:
         - expect: "^SSH-2.0-"
+{% for s in mon_servicios_web %}
+  # {{ s.nombre }}: responde 2xx y el cuerpo confirma que sus dependencias están bien
+  salud_{{ s.nombre | replace('-', '_') }}:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      valid_status_codes: []        # vacío = cualquier 2xx
+      fail_if_body_not_matches_regexp:
+        - '{{ s.cuerpo }}'
+{% endfor %}
