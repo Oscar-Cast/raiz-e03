@@ -25,6 +25,18 @@
         $Ansible.Changed = $true
       }
 
+- name: Tailscale no toma el DNS del servidor
+  # Con accept-dns, Tailscale crea una regla NRPT "." que manda todo a 100.100.100.100 y oculta el dominio de AD
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      $ts = 'C:\Program Files\Tailscale\tailscale.exe'
+      if (-not (Test-Path $ts)) { return }
+      if ((& $ts debug prefs | ConvertFrom-Json).CorpDNS) {
+        & $ts set --accept-dns=false
+        $Ansible.Changed = $true
+      }
+
 - name: Funciones de AD DS y DNS
   ansible.windows.win_feature:
     name: [AD-Domain-Services, DNS]
