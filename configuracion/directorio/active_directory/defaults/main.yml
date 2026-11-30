@@ -36,5 +36,6 @@ ad_usuarios:
 # Bajas: uids que se deshabilitan de inmediato (incidente de U5).
 ad_usuarios_baja: []
 
-# Fin de la temporada de cosecha: 1 de marzo 00:00 (la cuenta deja de servir al terminar febrero)
+# Fin de la temporada de cosecha: 1 de marzo 00:00 (la cuenta deja de servir al terminar febrero).
+# Se escribe SOLO al crear la cuenta tmp-; extender una cuenta vencida es una decisión manual.
 ad_expira_temporales: "{{ (now().year + (1 if now().month >= 3 else 0)) }}-03-01T00:00:00"

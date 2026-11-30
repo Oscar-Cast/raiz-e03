@@ -8,11 +8,14 @@ Convierte `ben-cor-dc01` en el primer controlador del dominio **`ad.litoralcafe.
 2. Antes de promover, pone al Administrador local la contraseña `vault_ad_admin_password`
    (al crear el bosque se convierte en el Administrador del dominio).
 3. Crea el bosque con `microsoft.ad.domain` (reinicia la VM).
-4. DNS: escucha solo en la IP de la ficha y reenvía a `ad_dns_reenviadores`.
+4. DNS: escucha solo en la IP de la ficha y reenvía a `ad_dns_reenviadores`. En modo `dev`
+   (Tailscale) el DNS del dominio no responde por la IP de Tailscale: los clientes del dominio
+   deben estar en la misma red que el DC. Tailscale no toma el DNS del servidor (`--accept-dns=false`).
 5. OUs `personas/{xalapa,coatepec,huatusco,cordoba,itinerantes,temporales}`, `grupos`, `servicios`.
 6. Grupos `ti`, `calidad-exportacion`, `planta-{coatepec,huatusco,cordoba}`.
 7. Usuarios de `ad_usuarios` (inicial: `turibe`). Contraseña inicial `vault_ad_password_inicial`,
-   cambio obligatorio en el primer inicio. Los `tmp-*` expiran el 1 de marzo (fin de cosecha).
+   cambio obligatorio en el primer inicio. Los `tmp-*` expiran el 1 de marzo (fin de cosecha);
+   la fecha se escribe solo al crear la cuenta, así que volver a aplicar el rol nunca la reactiva.
 8. Bajas: cada uid en `ad_usuarios_baja` queda deshabilitado de inmediato.
 
 ## Variables principales
