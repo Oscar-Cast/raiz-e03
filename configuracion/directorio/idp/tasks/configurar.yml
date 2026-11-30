@@ -1,14 +1,65 @@
 ---
-- name: Configuración del realm por la API de administración
+- name: Configuración por la API de administración (cliente de servicio de Ansible)
   module_defaults:
     group/community.general.keycloak:
       auth_keycloak_url: "{{ idp_url_local }}"
       auth_realm: master
-      auth_username: "{{ idp_admin_usuario }}"
-      auth_password: "{{ vault_idp_admin_password }}"
+      auth_client_id: "{{ idp_cliente_ansible }}"
+      auth_client_secret: "{{ vault_idp_ansible_client_secret }}"
       validate_certs: false
   block:
-    - name: Realm {{ idp_realm }}
+    # --- realm master: la cuenta más administrativa de todas ---
+    - name: Flujo de master con OTP obligatorio para todos
+      community.general.keycloak_authentication:
+        realm: master
+        alias: navegador-master-mfa
+        providerId: basic-flow
+        description: "Navegador de master: usuario, contraseña y OTP siempre"
+        authenticationExecutions:
+          - providerId: auth-cookie
+            requirement: ALTERNATIVE
+          - displayName: formularios-master
+            requirement: ALTERNATIVE
+          - providerId: auth-username-password-form
+            requirement: REQUIRED
+            flowAlias: formularios-master
+          - providerId: auth-otp-form
+            requirement: REQUIRED
+            flowAlias: formularios-master
+        state: present
+
+    - name: Master usa ese flujo
+      community.general.keycloak_realm:
+        id: master
+        realm: master
+        browser_flow: navegador-master-mfa
+        brute_force_protected: true
+        state: present
+
+    - name: Admin-cli de master sin contraseña directa (no se salta el OTP)
+      community.general.keycloak_client:
+        realm: master
+        client_id: admin-cli
+        direct_access_grants_enabled: false
+        state: present
+
+    - name: Cliente de servicio de Ansible (estado deseado)
+      community.general.keycloak_client:
+        realm: master
+        client_id: "{{ idp_cliente_ansible }}"
+        name: "Ansible (rol idp de RAÍZ)"
+        public_client: false
+        client_authenticator_type: client-secret
+        secret: "{{ vault_idp_ansible_client_secret }}"
+        service_accounts_enabled: true
+        standard_flow_enabled: false
+        direct_access_grants_enabled: false
+        implicit_flow_enabled: false
+        state: present
+      no_log: true
+
+    # --- realm litoralcafe ---
+    - name: Realm de la ficha
       community.general.keycloak_realm:
         id: "{{ idp_realm }}"
         realm: "{{ idp_realm }}"
@@ -22,7 +73,14 @@
         otp_policy_period: 30
         state: present
 
-    - name: Federación con el directorio LDAP (solo lectura)
+    - name: Admin-cli del realm sin contraseña directa (no se salta el MFA)
+      community.general.keycloak_client:
+        realm: "{{ idp_realm }}"
+        client_id: admin-cli
+        direct_access_grants_enabled: false
+        state: present
+
+    - name: Federación con el directorio LDAP (solo lectura, StartTLS)
       community.general.keycloak_user_federation:
         realm: "{{ idp_realm }}"
         name: ldap-litoralcafe
@@ -34,6 +92,8 @@
           priority: 0
           vendor: other
           connectionUrl: "{{ idp_ldap_url }}"
+          startTls: true
+          useTruststoreSpi: always
           authType: simple
           bindDn: "{{ idp_ldap_bind_dn }}"
           bindCredential: "{{ vault_ldap_bind_idp_password }}"
@@ -48,6 +108,8 @@
           syncRegistrations: false
           pagination: true
           trustEmail: true
+          fullSyncPeriod: 86400              # sincronización completa diaria
+          changedSyncPeriod: 3600            # cambios cada hora
         # El módulo borra los mappers que no se declaran (remove_unspecified_mappers),
         # así que van explícitos los de atributos básicos además del de grupos.
         mappers:
@@ -113,6 +175,25 @@
         description: "Cuentas administrativas: MFA obligatorio (grupo {{ idp_grupo_mfa }} del LDAP)"
         state: present
 
+    - name: Scope groups (claim con los grupos del usuario)
+      community.general.keycloak_clientscope:
+        realm: "{{ idp_realm }}"
+        name: groups
+        description: "Grupos del directorio en el token (claim groups)"
+        protocol: openid-connect
+        protocol_mappers:
+          - name: groups
+            protocol: openid-connect
+            protocolMapper: oidc-group-membership-mapper
+            config:
+              claim.name: groups
+              full.path: "false"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+              introspection.token.claim: "true"
+        state: present
+
 - name: Traer los grupos del LDAP a Keycloak
   ansible.builtin.include_tasks: sincronizar_grupos.yml
 
@@ -121,8 +202,8 @@
     group/community.general.keycloak:
       auth_keycloak_url: "{{ idp_url_local }}"
       auth_realm: master
-      auth_username: "{{ idp_admin_usuario }}"
-      auth_password: "{{ vault_idp_admin_password }}"
+      auth_client_id: "{{ idp_cliente_ansible }}"
+      auth_client_secret: "{{ vault_idp_ansible_client_secret }}"
       validate_certs: false
   block:
     - name: Rol administrativo para el grupo de MFA de la ficha
@@ -188,8 +269,9 @@
         service_accounts_enabled: false
         root_url: "{{ item.url }}"
         base_url: "{{ item.url }}"
-        redirect_uris: ["{{ item.url }}/*"]
+        redirect_uris: "{{ [item.url ~ '/*'] + (idp_redirects_laboratorio[item.id] | default([])) }}"
         web_origins: ["{{ item.url }}"]
+        default_client_scopes: [acr, basic, email, groups, profile, roles, web-origins]
         attributes:
           post.logout.redirect.uris: "{{ item.url }}/*"
           pkce.code.challenge.method: S256

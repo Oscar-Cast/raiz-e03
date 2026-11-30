@@ -1,0 +1,88 @@
+---
+# Ansible entra con un cliente de servicio (client credentials). En una instalación nueva lo crea
+# el bootstrap de Keycloak (KC_BOOTSTRAP_ADMIN_CLIENT_*). En una que ya existía sin él, se crea una
+# sola vez con el admin humano; después el rol ya no usa la contraseña del admin.
+- name: ¿Entra el cliente de servicio de Ansible?
+  ansible.builtin.uri:
+    url: "{{ idp_url_local }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      grant_type: client_credentials
+      client_id: "{{ idp_cliente_ansible }}"
+      client_secret: "{{ vault_idp_ansible_client_secret }}"
+    validate_certs: false
+    status_code: [200, 400, 401]
+  register: idp_token_ansible
+  no_log: true
+
+- name: Crear el cliente de servicio de Ansible (solo si no existe)
+  when: idp_token_ansible.status != 200
+  block:
+    - name: Token del admin humano (una sola vez)
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/realms/master/protocol/openid-connect/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          grant_type: password
+          client_id: admin-cli
+          username: "{{ idp_admin_usuario }}"
+          password: "{{ vault_idp_admin_password }}"
+        validate_certs: false
+      register: idp_token_admin
+      no_log: true
+
+    - name: Cliente de servicio de Ansible en master
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/admin/realms/master/clients"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+        body_format: json
+        body:
+          clientId: "{{ idp_cliente_ansible }}"
+          name: "Ansible (rol idp de RAÍZ)"
+          publicClient: false
+          secret: "{{ vault_idp_ansible_client_secret }}"
+          serviceAccountsEnabled: true
+          standardFlowEnabled: false
+          directAccessGrantsEnabled: false
+          implicitFlowEnabled: false
+        validate_certs: false
+        status_code: [201]
+      no_log: true
+
+    - name: Datos para dar el rol admin a su cuenta de servicio
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/admin/realms/master/{{ item }}"
+        headers:
+          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+        validate_certs: false
+      loop:
+        - "clients?clientId={{ idp_cliente_ansible }}"
+        - roles/admin
+      register: idp_datos_ansible
+      no_log: true
+
+    - name: Cuenta de servicio del cliente
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/admin/realms/master/clients/{{ idp_datos_ansible.results[0].json[0].id }}/service-account-user"
+        headers:
+          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+        validate_certs: false
+      register: idp_sa_ansible
+      no_log: true
+
+    - name: Rol admin de master para la cuenta de servicio
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/admin/realms/master/users/{{ idp_sa_ansible.json.id }}/role-mappings/realm"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+        body_format: json
+        body: ["{{ idp_datos_ansible.results[1].json }}"]
+        validate_certs: false
+        status_code: [204]
+      changed_when: true
+      no_log: true
