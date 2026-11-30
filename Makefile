@@ -18,8 +18,8 @@ verificar: ## Revisa que el nodo de control tenga las herramientas
 	./scripts/verificar-entorno.sh
 
 ping: ## Verifica conectividad con todas las VMs (Linux y Windows)
-	ansible -i inventario/hosts.yml -e entorno=$(ENTORNO) linux -m ansible.builtin.ping
-	ansible -i inventario/hosts.yml -e entorno=$(ENTORNO) windows -m ansible.windows.win_ping
+	ansible -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT) linux -m ansible.builtin.ping
+	ansible -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT) windows -m ansible.windows.win_ping
 
 lint: ## Revisa sintaxis y buenas prácticas
 	ansible-playbook -i inventario/hosts.yml --syntax-check $(PLAYBOOK)
