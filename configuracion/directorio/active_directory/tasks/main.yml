@@ -11,6 +11,20 @@
   loop_control:
     label: "{{ item.uid }}"
 
+- name: SSH y ping permitidos en todos los perfiles de red
+  # Al promover o unir al dominio la red pasa al perfil Dominio; la regla de OpenSSH solo cubre Privado
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      if ((Get-NetFirewallRule -Name OpenSSH-Server-In-TCP).Profile.ToString() -ne 'Any') {
+        Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Any
+        $Ansible.Changed = $true
+      }
+      foreach ($r in @(Get-NetFirewallRule -Name 'FPS-ICMP4-ERQ-In*' | Where-Object { $_.Enabled -ne 'True' })) {
+        Set-NetFirewallRule -Name $r.Name -Enabled True
+        $Ansible.Changed = $true
+      }
+
 - name: Funciones de AD DS y DNS
   ansible.windows.win_feature:
     name: [AD-Domain-Services, DNS]
@@ -67,7 +81,7 @@
     script: |
       param([string]$Ip)
       $s = Get-DnsServerSetting -All
-      $actual = @($s.ListeningIPAddress | ForEach-Object { $_.IPAddressToString })
+      $actual = @($s.ListeningIPAddress | ForEach-Object { "$_" })   # en 2025 son cadenas, no IPAddress
       if ($actual.Count -eq 1 -and $actual[0] -eq $Ip) { $Ansible.Changed = $false; return }
       $s.ListeningIPAddress = @([ipaddress]$Ip)
       Set-DnsServerSetting -InputObject $s
