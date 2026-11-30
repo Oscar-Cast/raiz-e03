@@ -1,0 +1,30 @@
+# {{ ansible_managed }}
+[global]
+   workgroup = {{ netbios_ad }}
+   server string = NAS de BEN-COA ({{ inventory_hostname }})
+   server role = standalone server
+   security = user
+   map to guest = never
+   server min protocol = SMB3
+   smb encrypt = desired
+   log file = /var/log/samba/log.%m
+   max log size = 1000
+   logging = file
+   load printers = no
+   printing = bsd
+   printcap name = /dev/null
+   disable spoolss = yes
+
+{% for c in nas_compartidos %}
+[{{ c.nombre }}]
+   comment = Archivos de la planta {{ c.nombre }}
+   path = {{ nas_raid_montaje }}/compartidos/{{ c.nombre }}
+   valid users = @{{ c.grupo }} @{{ nas_grupo_lectura }} @{{ nas_grupo_admin }}
+   read only = yes
+   write list = @{{ c.grupo }} @{{ nas_grupo_admin }}
+   create mask = 0660
+   directory mask = 2770
+   inherit acls = yes
+   browseable = yes
+
+{% endfor %}
