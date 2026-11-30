@@ -1,0 +1,104 @@
+---
+# Configuración de slapd (cn=config). root entra por ldapi con SASL EXTERNAL.
+
+- name: ACL del directorio (root administra; sin lectura anónima)
+  community.general.ldap_attrs:
+    dn: olcDatabase={1}mdb,cn=config
+    attributes:
+      olcAccess:
+        - >-
+          to * by dn.exact=gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth manage
+          by * break
+        - >-
+          to attrs=userPassword by self write by anonymous auth by * none
+        - >-
+          to attrs=shadowLastChange by self write by users read by * none
+        - >-
+          to * by users read by * none
+    ordered: true
+    state: exact
+    server_uri: "{{ ldap_uri }}"
+
+- name: ¿Está cargado el módulo ppolicy?
+  ansible.builtin.command:
+    cmd: ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b cn=config (objectClass=olcModuleList) olcModuleLoad
+  register: ldap_mod_ppolicy
+  changed_when: false
+
+- name: Cargar el módulo ppolicy
+  ansible.builtin.command:
+    cmd: ldapmodify -Q -Y EXTERNAL -H ldapi:///
+    stdin: |
+      dn: cn=module{0},cn=config
+      changetype: modify
+      add: olcModuleLoad
+      olcModuleLoad: ppolicy
+  when: "'ppolicy' not in ldap_mod_ppolicy.stdout"   # olcModuleLoad no admite búsqueda por subcadena
+  changed_when: true
+
+- name: ¿Está el overlay ppolicy en la base de datos?
+  ansible.builtin.command:
+    cmd: ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b olcDatabase={1}mdb,cn=config (objectClass=olcPPolicyConfig) dn
+  register: ldap_overlay_ppolicy
+  changed_when: false
+
+# Con el overlay, slapd rechaza el bind de cuentas con pwdAccountLockedTime (bajas)
+# o con pwdEndTime vencido (temporales): lo respeta todo el que hace bind (IdP, correo, portal).
+- name: Overlay ppolicy
+  ansible.builtin.command:
+    cmd: ldapadd -Q -Y EXTERNAL -H ldapi:///
+    stdin: |
+      dn: olcOverlay=ppolicy,olcDatabase={1}mdb,cn=config
+      objectClass: olcOverlayConfig
+      objectClass: olcPPolicyConfig
+      olcOverlay: ppolicy
+      olcPPolicyDefault: {{ ldap_politica_dn }}
+      olcPPolicyUseLockout: TRUE
+  when: "'dn:' not in ldap_overlay_ppolicy.stdout"
+  changed_when: true
+
+- name: Carpeta del certificado TLS
+  ansible.builtin.file:
+    path: /etc/ldap/tls
+    state: directory
+    owner: root
+    group: openldap
+    mode: "0750"
+
+- name: Certificado TLS autofirmado del directorio
+  ansible.builtin.command:
+    cmd: >-
+      openssl req -x509 -newkey rsa:2048 -nodes -days 825
+      -keyout /etc/ldap/tls/ldap.key -out /etc/ldap/tls/ldap.crt
+      -subj /CN={{ inventory_hostname }}.{{ dominio_interno }}
+      -addext subjectAltName=DNS:{{ inventory_hostname }},DNS:{{ inventory_hostname }}.{{ dominio_interno }},IP:{{ ip_ficha }}
+    creates: /etc/ldap/tls/ldap.crt
+
+- name: Permisos del certificado
+  ansible.builtin.file:
+    path: "/etc/ldap/tls/{{ item.f }}"
+    owner: root
+    group: openldap
+    mode: "{{ item.m }}"
+  loop:
+    - { f: ldap.crt, m: "0644" }
+    - { f: ldap.key, m: "0640" }
+
+- name: StartTLS en slapd
+  community.general.ldap_attrs:
+    dn: cn=config
+    attributes:
+      olcTLSCertificateFile: /etc/ldap/tls/ldap.crt
+      olcTLSCertificateKeyFile: /etc/ldap/tls/ldap.key
+    state: exact
+    server_uri: "{{ ldap_uri }}"
+
+# simple_bind=64: un bind con contraseña necesita cifrado (StartTLS; ldapi local ya cuenta como seguro).
+# Sin TLS, slapd responde "confidentiality required" y la contraseña no se acepta.
+- name: Exigir cifrado para los binds con contraseña
+  community.general.ldap_attrs:
+    dn: cn=config
+    attributes:
+      olcSecurity: simple_bind=64
+    state: exact
+    server_uri: "{{ ldap_uri }}"
