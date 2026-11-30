@@ -1,0 +1,37 @@
+---
+- name: Plantillas descargadas
+  ansible.builtin.command: pveam list {{ hv_almacen_plantillas }}
+  register: hv_plantillas_locales
+  changed_when: false
+
+- name: Descargar la plantilla si falta
+  when: hv_plantillas_locales.stdout is not search(hv_plantilla_patron)
+  block:
+    - name: Actualizar el índice de plantillas
+      ansible.builtin.command: pveam update
+      changed_when: false
+
+    - name: Buscar la versión más reciente disponible
+      ansible.builtin.shell: |
+        set -o pipefail
+        pveam available --section system | awk '{print $2}' | grep -E '^{{ hv_plantilla_patron }}$' | sort -V | tail -1
+      args:
+        executable: /bin/bash
+      register: hv_plantilla_disponible
+      changed_when: false
+      failed_when: hv_plantilla_disponible.stdout | length == 0
+
+    - name: Descargar plantilla
+      ansible.builtin.command: pveam download {{ hv_almacen_plantillas }} {{ hv_plantilla_disponible.stdout }}
+      changed_when: true
+
+# Se lee aparte porque un `register` en una tarea saltada deja la variable vacía.
+- name: Ubicar la plantilla que se usará
+  ansible.builtin.shell: |
+    set -o pipefail
+    pveam list {{ hv_almacen_plantillas }} | awk '{print $1}' | grep -E '{{ hv_plantilla_patron }}$' | sort -V | tail -1
+  args:
+    executable: /bin/bash
+  register: hv_plantilla
+  changed_when: false
+  failed_when: hv_plantilla.stdout | length == 0

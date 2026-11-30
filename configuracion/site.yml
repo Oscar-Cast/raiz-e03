@@ -30,6 +30,12 @@
   hosts: nas
   roles: []          # - nas_raid
 
+# --- U6 · Virtualización (Abdel)
+- name: Hipervisor tipo 1
+  hosts: hipervisor
+  roles:
+    - proxmox
+
 # --- U3 · Correo (Fátima)
 - name: Correo Linux
   hosts: correo_linux

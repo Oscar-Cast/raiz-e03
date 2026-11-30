@@ -1,0 +1,18 @@
+---
+- name: Comprobar que el host es Proxmox VE
+  ansible.builtin.command: pveversion
+  register: hv_version
+  changed_when: false
+
+- name: Repositorios sin suscripción (los de pago quedan desactivados)
+  ansible.builtin.import_tasks: repositorios.yml
+
+- name: Plantilla LXC de Debian 13
+  ansible.builtin.import_tasks: plantilla.yml
+
+- name: Contenedores declarados
+  ansible.builtin.include_tasks: contenedor.yml
+  loop: "{{ hv_contenedores }}"
+  loop_control:
+    loop_var: ct
+    label: "{{ ct.vmid }} {{ ct.nombre }}"

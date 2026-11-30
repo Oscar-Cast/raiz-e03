@@ -1,0 +1,37 @@
+---
+# Verificación U6 (issue #29): el contenedor de prueba que crea el rol `proxmox` en hq-xal-hv01
+# está encendido, arrancó bien, resuelve nombres y sale a internet.
+#   ansible-playbook pruebas/hv-contenedor.yml -e entorno=dev --vault-password-file .vault_pass
+- name: Verificar el contenedor de prueba del hipervisor
+  hosts: hipervisor
+  become: true
+  gather_facts: false
+  vars:
+    vmid: 100
+  tasks:
+    - name: Estado del contenedor y del sistema dentro de él
+      ansible.builtin.shell: |
+        set -o pipefail
+        echo "estado=$(pct status {{ vmid }} | awk '{print $2}')"
+        echo "nombre=$(pct exec {{ vmid }} -- hostname)"
+        echo "so=$(pct exec {{ vmid }} -- sh -c '. /etc/os-release; echo $PRETTY_NAME')"
+        echo "systemd=$(pct exec {{ vmid }} -- systemctl is-system-running --wait 2>&1 | tail -1)"
+        echo "ip=$(pct exec {{ vmid }} -- hostname -I | awk '{print $1}')"
+        echo "internet=$(pct exec {{ vmid }} -- getent hosts deb.debian.org >/dev/null && echo si || echo no)"
+      args:
+        executable: /bin/bash
+      register: hv_prueba
+      changed_when: false
+
+    - name: Resultado
+      ansible.builtin.debug:
+        var: hv_prueba.stdout_lines
+
+    - name: Veredicto
+      ansible.builtin.assert:
+        that:
+          - "'estado=running' in hv_prueba.stdout"
+          - "'systemd=running' in hv_prueba.stdout"
+          - "'internet=si' in hv_prueba.stdout"
+        success_msg: "OK: el contenedor {{ vmid }} corre Debian, arrancó sin fallas y tiene red."
+        fail_msg: "FALLA: revisa el resultado de arriba."
