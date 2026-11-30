@@ -1,6 +1,6 @@
 ---
 - name: Zona horaria (Central Standard Time (Mexico))
-  community.windows.win_timezone:
+  ansible.windows.win_timezone:
     timezone: Central Standard Time (Mexico)
 
 - name: Nombre de equipo según la ficha (máx. 15 caracteres NetBIOS)
