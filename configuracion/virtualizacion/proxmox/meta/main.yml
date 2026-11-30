@@ -8,4 +8,6 @@ galaxy_info:
   platforms:
     - name: Debian
       versions: [trixie]
-dependencies: []
+# Por si el play temprano de site.yml no corrió (p. ej. `--tags` o un playbook aparte)
+dependencies:
+  - role: proxmox_repos

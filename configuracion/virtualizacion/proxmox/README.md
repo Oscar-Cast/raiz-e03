@@ -8,21 +8,31 @@ pueden recrear desde código. Decisión del hipervisor en [ADR 0005](../../../do
 ## Qué hace
 1. Comprueba que el host sea Proxmox VE (`pveversion`). La instalación base la hace la ISO
    automática de Proxmox (`proxmox-auto-install-assistant`), no este rol.
-2. Repositorio `pve-no-subscription` activo; `pve-enterprise` y `ceph` (de pago) desactivados.
+2. Repositorios (rol aparte **`proxmox_repos`**, dependencia de este): `pve-no-subscription`
+   activo; `pve-enterprise` y `ceph` (de pago) desactivados. Una instalación **nueva** de PVE 9
+   trae los de pago activos y `apt update` falla con 401, así que `proxmox_repos` debe correr
+   **antes** del rol `comun` (play temprano en `site.yml`). No usa apt, solo edita los `.sources`.
 3. Descarga la plantilla LXC más reciente de **Debian 13** si no está en `local`.
 4. Por cada elemento de `hv_contenedores`: lo crea si no existe (sin privilegios, `nesting=1`,
    arranque automático, llaves SSH del usuario `ansible` del hipervisor, etiquetas `raiz;u6`) y lo
-   enciende si está apagado. **Nunca borra ni modifica un contenedor existente.**
+   enciende si está apagado. **Nunca borra un contenedor.**
+5. Red: en `dev` el contenedor toma IP por DHCP; en `lan` y `final` usa su `ip_ficha` con
+   máscara /16. Si cambia el entorno, ajusta la red del contenedor existente conservando su MAC.
 
 ## Variables principales
 | Variable | Por omisión |
 |---|---|
 | `hv_almacen_plantillas` / `hv_almacen_discos` | `local` / `local-lvm` |
 | `hv_plantilla_patron` | `debian-13-standard_.*_amd64\.tar\.zst` |
-| `hv_contenedores` | `100 hq-xal-srv01`: 512 MiB, 1 núcleo, 4 GB, `vmbr0` por DHCP |
+| `hv_puente` / `hv_prefijo_ficha` | `vmbr0` / `16` |
+| `hv_contenedores` | `100 hq-xal-srv01` (IP de la ficha 10.10.1.15): 512 MiB, 1 núcleo, 4 GB |
 
-Para agregar un contenedor, añade un elemento a `hv_contenedores` (vmid, nombre, memoria,
-nucleos, disco_gb, red) y ejecuta `make probar LIMITE=hq-xal-hv01`.
+Para agregar un contenedor, añade un elemento a `hv_contenedores` (vmid, nombre, ip_ficha,
+memoria, nucleos, disco_gb) y ejecuta `make probar LIMITE=hq-xal-hv01`.
+
+En `lan`/`final` el puente `hv_puente` debe estar conectado a la red de la ficha. En hardware real
+`vmbr0` es la NIC de servidores; en el laboratorio VMware, `vmbr0` sale por NAT y la red de la
+ficha llega por `ens192`, así que ahí la IP fija solo tiene sentido en la reconstrucción `final`.
 
 ## Secretos
 Ninguno: el rol usa `pct`/`pveam` como root por SSH, sin la API ni tokens.
@@ -31,7 +41,8 @@ Ninguno: el rol usa `pct`/`pveam` como root por SSH, sin la API ni tokens.
 ```
 make lint
 make probar LIMITE=hq-xal-hv01             # dos veces; la segunda con changed=0
-ansible-playbook pruebas/hv-contenedor.yml  # el contenedor corre Debian 13, systemd sano y con red
+ansible-playbook pruebas/hv-contenedor.yml        # Debian 13, systemd sano y salida HTTP a internet
+ansible-playbook pruebas/hv-repos-desde-cero.yml  # simula PVE recién instalado: apt da 401 y proxmox_repos lo arregla
 ```
 (Agrega `-e entorno=dev --vault-password-file .vault_pass` si trabajas por Tailscale.)
 

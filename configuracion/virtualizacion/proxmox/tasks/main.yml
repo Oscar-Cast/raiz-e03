@@ -4,9 +4,6 @@
   register: hv_version
   changed_when: false
 
-- name: Repositorios sin suscripción (los de pago quedan desactivados)
-  ansible.builtin.import_tasks: repositorios.yml
-
 - name: Plantilla LXC de Debian 13
   ansible.builtin.import_tasks: plantilla.yml
 
