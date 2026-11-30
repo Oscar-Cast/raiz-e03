@@ -3,6 +3,7 @@
   ansible.builtin.command: pveversion
   register: hv_version
   changed_when: false
+  check_mode: false   # solo lee: también corre con --check
 
 - name: Plantilla LXC de Debian 13
   ansible.builtin.import_tasks: plantilla.yml

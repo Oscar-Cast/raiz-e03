@@ -3,6 +3,7 @@
   ansible.builtin.command: pveam list {{ hv_almacen_plantillas }}
   register: hv_plantillas_locales
   changed_when: false
+  check_mode: false   # solo lee: también corre con --check
 
 - name: Descargar la plantilla si falta
   when: hv_plantillas_locales.stdout is not search(hv_plantilla_patron)
@@ -19,6 +20,7 @@
         executable: /bin/bash
       register: hv_plantilla_disponible
       changed_when: false
+      check_mode: false   # solo lee: también corre con --check
       failed_when: hv_plantilla_disponible.stdout | length == 0
 
     - name: Descargar plantilla
@@ -34,4 +36,5 @@
     executable: /bin/bash
   register: hv_plantilla
   changed_when: false
+  check_mode: false   # solo lee: también corre con --check
   failed_when: hv_plantilla.stdout | length == 0

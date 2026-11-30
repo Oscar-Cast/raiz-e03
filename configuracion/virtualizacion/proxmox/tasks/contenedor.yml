@@ -9,6 +9,7 @@
   ansible.builtin.command: pct status {{ ct.vmid }}
   register: hv_ct_estado
   changed_when: false
+  check_mode: false   # solo lee: también corre con --check
   failed_when: false
 
 - name: "Crear el contenedor {{ ct.nombre }}"
@@ -25,11 +26,14 @@
   when: hv_ct_estado.rc != 0
   changed_when: true
 
-# Si cambia el entorno (dev ↔ lan/final), la red del contenedor existente se ajusta conservando su MAC
+# Si cambia el entorno (dev ↔ lan/final), la red del contenedor existente se ajusta conservando su MAC.
+# Con --check en un hipervisor nuevo el contenedor no se crea, así que no hay red que leer.
 - name: "Red actual del contenedor {{ ct.nombre }}"
   ansible.builtin.command: pct config {{ ct.vmid }}
   register: hv_ct_config
   changed_when: false
+  check_mode: false   # solo lee: también corre con --check
+  when: hv_ct_estado.rc == 0 or not ansible_check_mode
 
 - name: "Ajustar la red del contenedor {{ ct.nombre }}"
   vars:
@@ -39,8 +43,9 @@
     pct set {{ ct.vmid }} --net0
     name=eth0,bridge={{ hv_puente }},hwaddr={{ hv_ct_mac }},ip={{ hv_ct_ip }}
   when: >-
+    hv_ct_config is not skipped and (
     ('bridge=' ~ hv_puente ~ ',') not in (hv_ct_net0 ~ ',')
-    or ('ip=' ~ hv_ct_ip ~ ',') not in (hv_ct_net0 ~ ',')
+    or ('ip=' ~ hv_ct_ip ~ ',') not in (hv_ct_net0 ~ ','))
   changed_when: true
 
 - name: "Encender el contenedor {{ ct.nombre }}"
