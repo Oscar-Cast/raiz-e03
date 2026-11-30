@@ -1,0 +1,51 @@
+---
+- name: Configuración de rsnapshot
+  ansible.builtin.template:
+    src: rsnapshot.conf.j2
+    dest: /etc/rsnapshot.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: rsnapshot -c %s configtest
+
+- name: Servicios de respaldo (diario, semanal, mensual)
+  ansible.builtin.template:
+    src: nas-respaldo.service.j2
+    dest: /etc/systemd/system/nas-respaldo-{{ item.nivel }}.service
+    mode: "0644"
+  loop: "{{ nas_respaldo_retencion }}"
+  notify: Recargar systemd
+
+- name: Temporizadores de respaldo
+  ansible.builtin.template:
+    src: nas-respaldo.timer.j2
+    dest: /etc/systemd/system/nas-respaldo-{{ item.nivel }}.timer
+    mode: "0644"
+  loop: "{{ nas_respaldo_retencion }}"
+  notify: Recargar systemd
+
+- name: Script de la prueba de restauración
+  ansible.builtin.template:
+    src: nas-prueba-restauracion.sh.j2
+    dest: /usr/local/sbin/nas-prueba-restauracion
+    mode: "0750"
+
+- name: Servicio y temporizador de la prueba de restauración (semanal)
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    mode: "0644"
+  loop:
+    - nas-prueba-restauracion.service
+    - nas-prueba-restauracion.timer
+  notify: Recargar systemd
+
+- name: Aplicar cambios de systemd antes de activar los temporizadores
+  ansible.builtin.meta: flush_handlers
+
+- name: Activar temporizadores
+  ansible.builtin.systemd_service:
+    name: "{{ item }}.timer"
+    state: started
+    enabled: true
+  loop: "{{ (nas_respaldo_retencion | map(attribute='nivel') | map('regex_replace', '^', 'nas-respaldo-') | list) + ['nas-prueba-restauracion'] }}"

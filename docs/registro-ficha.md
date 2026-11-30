@@ -26,6 +26,9 @@ mismo PR que lo introduce.
 |---|---|---|
 | Usuario de automatización | `ansible` (Linux y Windows) | Cuenta técnica para Ansible por SSH |
 | Red de interconexión de laboratorio | Tailscale, etiqueta `tag:raiz` | VMs repartidas en tres laptops (ver ADR 0001) |
+| Arreglo del NAS (ben-coa-nas01) | `/dev/md0`, RAID 5 (3 activos + 1 repuesto), ext4 etiqueta `nas`, montado en `/srv/nas` | U4, ver ADR 0004 |
+| Recursos SMB del NAS | `coatepec`, `huatusco`, `cordoba` en `/srv/nas/compartidos/`; grupos `planta-<sitio>`, `calidad-exportacion` (lectura), `ti` | Un recurso por planta, grupos con los nombres del directorio (ficha 6.5) |
+| Respaldos del NAS | rsnapshot en `/srv/nas/respaldos/`: 7 diarios, 4 semanales, 6 mensuales; prueba de restauración los domingos 05:00 | U4: respaldo versionado con restauración comprobada |
 | Proveedor de nube | Azure for Students, región `northcentralus` | Ficha 6.6 deja el proveedor libre (ver ADR 0002) |
 | Grupo de recursos | `raiz-e03-nube-rg` | Contenedor de todos los recursos NUBE |
 | Red virtual | `raiz-e03-nube-vnet` (10.20.0.0/16); subredes `raiz-e03-nube-snet-{app,datos,gestion}` | Ficha 6.3 |

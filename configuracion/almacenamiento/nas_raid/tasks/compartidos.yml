@@ -1,0 +1,47 @@
+---
+- name: Grupos locales (mismos nombres que en el directorio, ficha 6.5)
+  ansible.builtin.group:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ (nas_compartidos | map(attribute='grupo') | list) + [nas_grupo_lectura, nas_grupo_admin] }}"
+
+- name: Carpeta de cada planta (solo su grupo escribe; el bit setgid conserva el grupo)
+  ansible.builtin.file:
+    path: "{{ nas_raid_montaje }}/compartidos/{{ item.nombre }}"
+    state: directory
+    owner: root
+    group: "{{ item.grupo }}"
+    mode: "2770"
+  loop: "{{ nas_compartidos }}"
+
+- name: Permisos ACL para Calidad (lectura) y TI (escritura), también para archivos nuevos
+  ansible.posix.acl:
+    path: "{{ nas_raid_montaje }}/compartidos/{{ item.0.nombre }}"
+    entity: "{{ item.1.grupo }}"
+    etype: group
+    permissions: "{{ item.1.permisos }}"
+    default: "{{ item.1.defecto }}"
+    state: present
+  loop: "{{ nas_compartidos | product(nas_acl) | list }}"
+  vars:
+    nas_acl:
+      - { grupo: "{{ nas_grupo_lectura }}", permisos: rx, defecto: false }
+      - { grupo: "{{ nas_grupo_lectura }}", permisos: rx, defecto: true }
+      - { grupo: "{{ nas_grupo_admin }}", permisos: rwx, defecto: false }
+      - { grupo: "{{ nas_grupo_admin }}", permisos: rwx, defecto: true }
+
+- name: Configuración de Samba
+  ansible.builtin.template:
+    src: smb.conf.j2
+    dest: /etc/samba/smb.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: testparm -s %s
+  notify: Reiniciar samba
+
+- name: Samba activo
+  ansible.builtin.service:
+    name: smbd
+    state: started
+    enabled: true
