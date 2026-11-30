@@ -1,4 +1,5 @@
-Cierra #
+Closes #
+<!-- La palabra va en inglés (Closes, Fixes o Resolves): con "Cierra" GitHub no vincula ni cierra el issue. -->
 
 ## Qué cambia
 
