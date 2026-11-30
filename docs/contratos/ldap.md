@@ -6,12 +6,14 @@ cuentas de servicio están en el vault.
 | Dato | Valor |
 |---|---|
 | Servidor | `ldap://hq-xal-ldap01` (10.10.1.12 en `lan`; nombre de Tailscale en `dev`), puerto 389 |
+| Cifrado | **StartTLS obligatorio** para autenticarse con contraseña (`-ZZ`, `start_tls: true`); sin él el bind se rechaza con `confidentiality required` |
+| Certificado | Autofirmado: `/etc/ldap/tls/ldap.crt` en hq-xal-ldap01 (SAN: `hq-xal-ldap01`, `hq-xal-ldap01.int.litoralcafe.mx`, 10.10.1.12). Copiarlo y usarlo como CA de confianza |
 | Base | `dc=litoralcafe,dc=mx` |
 | Personas | `ou=personas,dc=litoralcafe,dc=mx` y sus OUs por sitio (`xalapa`, `coatepec`, `huatusco`, `cordoba`, `itinerantes`, `temporales`) |
-| Grupos | `ou=grupos,dc=litoralcafe,dc=mx`, `groupOfNames` con `member` = DN del usuario |
+| Grupos | `ou=grupos,dc=litoralcafe,dc=mx`, `groupOfNames` con `member` = DN del usuario (`cn=sin-miembros,ou=servicios` es un marcador, no una persona) |
 | Usuarios | `inetOrgPerson` + `shadowAccount`; login = `uid`; `mail` = `<uid>@litoralcafe.mx` |
-| Cuenta expirada | `shadowExpire` (días desde 1970) en el pasado: temporales al terminar la cosecha, bajas con `1` |
-| Lectura anónima | Permitida (sin `userPassword`), como la deja Debian |
+| Lectura | Solo autenticada (no hay lectura anónima) |
+| Bajas y temporales | El servidor rechaza el bind de bajas (`pwdAccountLockedTime`) y de temporales vencidas (`pwdEndTime`): basta con autenticar al usuario por bind para respetarlo |
 
 ## Cuentas de servicio (bind de solo lectura)
 | Aplicación | DN | Contraseña en el vault |

@@ -45,3 +45,6 @@ mismo PR que lo introduce.
 | Cuenta de servicio LDAP del IdP | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` (solo lectura) | Federación de Keycloak con el directorio |
 | Redirect URIs de los clientes OIDC | `https://trazabilidad.litoralcafe.mx/*`, `https://tienda.litoralcafe.mx/*`, `https://hq-xal-mon01.int.litoralcafe.mx/*`, `https://mail.litoralcafe.mx/*` | Ver `docs/contratos/oidc.md` |
 | Secretos nuevos del IdP | `vault_ldap_bind_idp_password`, `vault_oidc_{portal_trazabilidad,tienda,monitoreo,webmail}_secret` | Bind del IdP al LDAP y secreto de cada cliente OIDC |
+| Expiración y bajas en LDAP | Overlay `ppolicy`: temporales con `pwdEndTime` = 1 de marzo de la temporada (solo donde falta); bajas con `pwdAccountLockedTime: 000001010000Z`; `shadowExpire` además para PAM | El servidor rechaza el bind: lo respetan IdP, correo y portal sin pasos manuales (U5) |
+| Política de contraseñas LDAP | `cn=politica-contrasenas,ou=servicios,dc=litoralcafe,dc=mx`: bloqueo tras 10 intentos fallidos por 15 min | Default de `ppolicy` |
+| Seguridad del LDAP | Sin lectura anónima; StartTLS con certificado `/etc/ldap/tls/ldap.crt` y `olcSecurity: simple_bind=64` | Las contraseñas no viajan en claro |
