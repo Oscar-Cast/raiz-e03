@@ -1,0 +1,208 @@
+---
+- name: Configuración del realm por la API de administración
+  module_defaults:
+    group/community.general.keycloak:
+      auth_keycloak_url: "{{ idp_url_local }}"
+      auth_realm: master
+      auth_username: "{{ idp_admin_usuario }}"
+      auth_password: "{{ vault_idp_admin_password }}"
+      validate_certs: false
+  block:
+    - name: Realm {{ idp_realm }}
+      community.general.keycloak_realm:
+        id: "{{ idp_realm }}"
+        realm: "{{ idp_realm }}"
+        display_name: "Grupo Litoral Café"
+        enabled: true
+        login_with_email_allowed: true
+        brute_force_protected: true
+        otp_policy_type: totp
+        otp_policy_algorithm: HmacSHA1
+        otp_policy_digits: 6
+        otp_policy_period: 30
+        state: present
+
+    - name: Federación con el directorio LDAP (solo lectura)
+      community.general.keycloak_user_federation:
+        realm: "{{ idp_realm }}"
+        name: ldap-litoralcafe
+        provider_id: ldap
+        provider_type: org.keycloak.storage.UserStorageProvider
+        bind_credential_update_mode: only_indirect
+        config:
+          enabled: true
+          priority: 0
+          vendor: other
+          connectionUrl: "{{ idp_ldap_url }}"
+          authType: simple
+          bindDn: "{{ idp_ldap_bind_dn }}"
+          bindCredential: "{{ vault_ldap_bind_idp_password }}"
+          usersDn: "{{ idp_ldap_usuarios_dn }}"
+          searchScope: 2                     # subárbol: personas/<sitio>
+          editMode: READ_ONLY
+          usernameLDAPAttribute: uid
+          rdnLDAPAttribute: uid
+          uuidLDAPAttribute: entryUUID
+          userObjectClasses: inetOrgPerson
+          importEnabled: true
+          syncRegistrations: false
+          pagination: true
+          trustEmail: true
+        # El módulo borra los mappers que no se declaran (remove_unspecified_mappers),
+        # así que van explícitos los de atributos básicos además del de grupos.
+        mappers:
+          - name: username
+            providerId: user-attribute-ldap-mapper
+            providerType: org.keycloak.storage.ldap.mappers.LDAPStorageMapper
+            config:
+              ldap.attribute: uid
+              user.model.attribute: username
+              read.only: "true"
+              always.read.value.from.ldap: "false"
+              is.mandatory.in.ldap: "true"
+          - name: first name
+            providerId: user-attribute-ldap-mapper
+            providerType: org.keycloak.storage.ldap.mappers.LDAPStorageMapper
+            config:
+              ldap.attribute: givenName
+              user.model.attribute: firstName
+              read.only: "true"
+              always.read.value.from.ldap: "true"
+              is.mandatory.in.ldap: "false"
+          - name: last name
+            providerId: user-attribute-ldap-mapper
+            providerType: org.keycloak.storage.ldap.mappers.LDAPStorageMapper
+            config:
+              ldap.attribute: sn
+              user.model.attribute: lastName
+              read.only: "true"
+              always.read.value.from.ldap: "true"
+              is.mandatory.in.ldap: "true"
+          - name: email
+            providerId: user-attribute-ldap-mapper
+            providerType: org.keycloak.storage.ldap.mappers.LDAPStorageMapper
+            config:
+              ldap.attribute: mail
+              user.model.attribute: email
+              read.only: "true"
+              always.read.value.from.ldap: "false"
+              is.mandatory.in.ldap: "false"
+          - name: grupos
+            providerId: group-ldap-mapper
+            providerType: org.keycloak.storage.ldap.mappers.LDAPStorageMapper
+            config:
+              groups.dn: "{{ idp_ldap_grupos_dn }}"
+              group.name.ldap.attribute: cn
+              group.object.classes: groupOfNames
+              membership.ldap.attribute: member
+              membership.attribute.type: DN
+              membership.user.ldap.attribute: uid
+              mode: READ_ONLY
+              user.roles.retrieve.strategy: LOAD_GROUPS_BY_MEMBER_ATTRIBUTE
+              preserve.group.inheritance: "false"
+              ignore.missing.groups: "false"
+              drop.non.existing.groups.during.sync: "false"
+        state: present
+      register: idp_federacion
+      no_log: true
+
+    - name: Rol de realm para cuentas administrativas
+      community.general.keycloak_role:
+        realm: "{{ idp_realm }}"
+        name: "{{ idp_rol_admin }}"
+        description: "Cuentas administrativas: MFA obligatorio (grupo {{ idp_grupo_mfa }} del LDAP)"
+        state: present
+
+- name: Traer los grupos del LDAP a Keycloak
+  ansible.builtin.include_tasks: sincronizar_grupos.yml
+
+- name: MFA y clientes
+  module_defaults:
+    group/community.general.keycloak:
+      auth_keycloak_url: "{{ idp_url_local }}"
+      auth_realm: master
+      auth_username: "{{ idp_admin_usuario }}"
+      auth_password: "{{ vault_idp_admin_password }}"
+      validate_certs: false
+  block:
+    - name: Rol administrativo para el grupo de MFA de la ficha
+      community.general.keycloak_realm_rolemapping:
+        realm: "{{ idp_realm }}"
+        group_name: "{{ idp_grupo_mfa }}"
+        roles:
+          - name: "{{ idp_rol_admin }}"
+        state: present
+
+    # Usuario y contraseña; si el usuario tiene el rol admin, OTP obligatorio
+    # (si aún no lo configuró, Keycloak lo obliga a hacerlo antes de entrar).
+    - name: Flujo de inicio de sesión con MFA para administradores
+      community.general.keycloak_authentication:
+        realm: "{{ idp_realm }}"
+        alias: navegador-litoralcafe
+        providerId: basic-flow
+        description: "Navegador: OTP obligatorio para el rol {{ idp_rol_admin }}"
+        authenticationExecutions:
+          - providerId: auth-cookie
+            requirement: ALTERNATIVE
+          - displayName: formularios-litoralcafe
+            requirement: ALTERNATIVE
+          - providerId: auth-username-password-form
+            requirement: REQUIRED
+            flowAlias: formularios-litoralcafe
+          - displayName: mfa-administradores
+            requirement: CONDITIONAL
+            flowAlias: formularios-litoralcafe
+          - providerId: conditional-user-role
+            requirement: REQUIRED
+            flowAlias: mfa-administradores
+            authenticationConfig:
+              alias: es-administrador
+              config:
+                condUserRole: "{{ idp_rol_admin }}"
+                negate: "false"
+          - providerId: auth-otp-form
+            requirement: REQUIRED
+            flowAlias: mfa-administradores
+        state: present
+
+    - name: El realm usa ese flujo en el navegador
+      community.general.keycloak_realm:
+        id: "{{ idp_realm }}"
+        realm: "{{ idp_realm }}"
+        browser_flow: navegador-litoralcafe
+        state: present
+
+    - name: Clientes OIDC
+      community.general.keycloak_client:
+        realm: "{{ idp_realm }}"
+        client_id: "{{ item.id }}"
+        name: "{{ item.nombre }}"
+        enabled: true
+        protocol: openid-connect
+        public_client: false
+        client_authenticator_type: client-secret
+        secret: "{{ lookup('vars', item.secreto) }}"
+        standard_flow_enabled: true
+        direct_access_grants_enabled: false   # sin contraseña directa: no se salta el MFA
+        implicit_flow_enabled: false
+        service_accounts_enabled: false
+        root_url: "{{ item.url }}"
+        base_url: "{{ item.url }}"
+        redirect_uris: ["{{ item.url }}/*"]
+        web_origins: ["{{ item.url }}"]
+        attributes:
+          post.logout.redirect.uris: "{{ item.url }}/*"
+          pkce.code.challenge.method: S256
+        state: present
+      loop: "{{ idp_clientes }}"
+      loop_control:
+        label: "{{ item.id }}"
+      no_log: true
+
+- name: El descubrimiento OIDC del realm responde
+  ansible.builtin.uri:
+    url: "{{ idp_url_local }}/realms/{{ idp_realm }}/.well-known/openid-configuration"
+    validate_certs: false
+    return_content: true
+  register: idp_descubrimiento
+  failed_when: idp_descubrimiento.json.issuer != idp_url_publica ~ '/realms/' ~ idp_realm

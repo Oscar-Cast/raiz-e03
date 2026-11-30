@@ -1,0 +1,36 @@
+---
+# Ningún módulo sincroniza un mapper de LDAP, así que se usa la API REST.
+# Es una lectura del directorio: no cambia la configuración (changed_when: false).
+- name: Token de administración
+  ansible.builtin.uri:
+    url: "{{ idp_url_local }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      grant_type: password
+      client_id: admin-cli
+      username: "{{ idp_admin_usuario }}"
+      password: "{{ vault_idp_admin_password }}"
+    validate_certs: false
+  register: idp_token
+  no_log: true
+
+- name: Mapper de grupos de la federación
+  ansible.builtin.uri:
+    url: "{{ idp_url_local }}/admin/realms/{{ idp_realm }}/components?parent={{ idp_federacion.end_state.id }}&name=grupos"
+    headers:
+      Authorization: "Bearer {{ idp_token.json.access_token }}"
+    validate_certs: false
+  register: idp_mapper_grupos
+
+- name: Sincronizar grupos del LDAP hacia Keycloak
+  ansible.builtin.uri:
+    url: "{{ idp_url_local }}/admin/realms/{{ idp_realm }}/user-storage/{{ idp_fed_id }}/mappers/{{ idp_mapper_id }}/sync?direction=fedToKeycloak"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ idp_token.json.access_token }}"
+    validate_certs: false
+  vars:
+    idp_fed_id: "{{ idp_federacion.end_state.id }}"
+    idp_mapper_id: "{{ idp_mapper_grupos.json[0].id }}"
+  changed_when: false

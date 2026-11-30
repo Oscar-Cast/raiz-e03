@@ -114,6 +114,41 @@
   loop_control:
     label: "{{ item.uid }}"
 
+- name: Cuentas de servicio
+  community.general.ldap_entry:
+    dn: "cn={{ item.nombre }},ou=servicios,{{ ldap_base_dn_rol }}"
+    objectClass: [organizationalRole, simpleSecurityObject]
+    attributes:
+      cn: "{{ item.nombre }}"
+      description: "{{ item.descripcion }}"
+      userPassword: "{CRYPT}!"   # bloqueada hasta que la siguiente tarea ponga la del vault
+    server_uri: "{{ ldap_con.server_uri }}"
+    bind_dn: "{{ ldap_con.bind_dn }}"
+    bind_pw: "{{ ldap_con.bind_pw }}"
+  loop: "{{ ldap_servicios }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+
+- name: ¿Cada cuenta de servicio entra con su contraseña del vault?
+  ansible.builtin.command:
+    cmd: ldapwhoami -x -H {{ ldap_uri }} -D cn={{ item.nombre }},ou=servicios,{{ ldap_base_dn_rol }} -y /dev/stdin
+    stdin: "{{ lookup('vars', item.password_var) }}"
+    stdin_add_newline: false
+  loop: "{{ ldap_servicios }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+  register: ldap_bind_servicios
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Poner la contraseña del vault en las cuentas de servicio que no entran
+  ansible.builtin.include_tasks: servicio_password.yml
+  loop: "{{ ldap_bind_servicios.results | selectattr('rc', 'ne', 0) | map(attribute='item') | list }}"
+  loop_control:
+    loop_var: ldap_servicio
+    label: "{{ ldap_servicio.nombre }}"
+
 - name: Usuarios que ya existen
   ansible.builtin.command:
     cmd: ldapsearch -LLL -x -H {{ ldap_uri }} -b ou=personas,{{ ldap_base_dn_rol }} (objectClass=inetOrgPerson) uid

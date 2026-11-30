@@ -1,0 +1,121 @@
+---
+- name: Podman y OpenSSL
+  ansible.builtin.apt:
+    name: [podman, openssl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# El proceso de Keycloak corre como uid 1000 dentro del contenedor
+- name: Carpetas de Keycloak
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "0"
+    mode: "0750"
+  loop:
+    - "{{ idp_dir }}"
+    - "{{ idp_dir }}/data"
+    - "{{ idp_dir }}/certs"
+
+- name: Certificado TLS autofirmado para {{ idp_nombre }}
+  ansible.builtin.command:
+    cmd: >-
+      openssl req -x509 -newkey rsa:2048 -nodes -days 825
+      -keyout {{ idp_dir }}/certs/tls.key -out {{ idp_dir }}/certs/tls.crt
+      -subj /CN={{ idp_nombre }}
+      -addext subjectAltName=DNS:{{ idp_nombre }},DNS:{{ inventory_hostname }},DNS:{{ inventory_hostname }}.{{ dominio_interno }},IP:{{ ip_ficha }}
+    creates: "{{ idp_dir }}/certs/tls.crt"
+
+- name: Permisos del certificado
+  ansible.builtin.file:
+    path: "{{ idp_dir }}/certs/{{ item.f }}"
+    owner: "1000"
+    group: "0"
+    mode: "{{ item.m }}"
+  loop:
+    - { f: tls.crt, m: "0644" }
+    - { f: tls.key, m: "0600" }
+
+- name: Carpeta de configuración
+  ansible.builtin.file:
+    path: /etc/keycloak
+    state: directory
+    mode: "0750"
+
+- name: Variables de entorno de Keycloak (incluye la contraseña del admin)
+  ansible.builtin.copy:
+    dest: /etc/keycloak/keycloak.env
+    mode: "0600"
+    content: |
+      KC_BOOTSTRAP_ADMIN_USERNAME={{ idp_admin_usuario }}
+      KC_BOOTSTRAP_ADMIN_PASSWORD={{ vault_idp_admin_password }}
+      KC_DB=dev-file
+      KC_CACHE=local
+      KC_HOSTNAME={{ idp_url_publica }}
+      KC_HTTP_ENABLED=false
+      KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/certs/tls.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/certs/tls.key
+      KC_HEALTH_ENABLED=true
+      JAVA_OPTS_KC_HEAP={{ idp_heap }}
+  no_log: true
+  notify: Reiniciar keycloak
+
+- name: ¿Está la imagen de Keycloak?
+  ansible.builtin.command:
+    cmd: podman image exists {{ idp_imagen }}
+  register: idp_imagen_existe
+  changed_when: false
+  failed_when: idp_imagen_existe.rc not in [0, 1]
+
+- name: Descargar la imagen de Keycloak
+  ansible.builtin.command:
+    cmd: podman pull {{ idp_imagen }}
+  when: idp_imagen_existe.rc == 1
+  changed_when: true
+
+- name: Servicio systemd de Keycloak
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/keycloak.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Keycloak (IdP de RAÍZ, realm {{ idp_realm }}) en Podman
+      Wants=network-online.target
+      After=network-online.target
+
+      [Service]
+      ExecStartPre=-/usr/bin/podman rm -f keycloak
+      ExecStart=/usr/bin/podman run --rm --name keycloak \
+        --env-file /etc/keycloak/keycloak.env \
+        -p 443:8443 -p 127.0.0.1:9000:9000 \
+        -v {{ idp_dir }}/data:/opt/keycloak/data:Z \
+        -v {{ idp_dir }}/certs:/opt/keycloak/conf/certs:ro,Z \
+        {{ idp_imagen }} start
+      ExecStop=/usr/bin/podman stop -t 30 keycloak
+      Restart=on-failure
+      TimeoutStartSec=300
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Reiniciar keycloak
+
+- name: Keycloak en marcha
+  ansible.builtin.systemd_service:
+    name: keycloak
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Aplicar cambios de configuración pendientes
+  ansible.builtin.meta: flush_handlers
+
+- name: Esperar a que Keycloak responda
+  ansible.builtin.uri:
+    url: https://127.0.0.1:9000/health/ready   # con TLS activo, la interfaz de gestión también va por https
+    validate_certs: false
+  register: idp_salud
+  until: idp_salud.status == 200
+  retries: 40
+  delay: 10

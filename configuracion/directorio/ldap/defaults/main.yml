@@ -25,6 +25,11 @@ ldap_grupos:
   - { nombre: planta-huatusco, descripcion: "Personal de la planta de Huatusco (BEN-HUA)", miembros: [preyes] }
   - { nombre: planta-cordoba, descripcion: "Personal de la planta de Córdoba (BEN-COR)", miembros: [turibe] }
 
+# Cuentas de servicio (bind de solo lectura por aplicación) en ou=servicios.
+# La contraseña de cada una vive en el vault, en la variable indicada.
+ldap_servicios:
+  - { nombre: idp, descripcion: "Keycloak (hq-xal-idp01): lectura de personas y grupos", password_var: vault_ldap_bind_idp_password }
+
 # Bajas: uids que quedan expirados de inmediato (shadowExpire = 1, incidente de U5)
 ldap_usuarios_baja: []
 

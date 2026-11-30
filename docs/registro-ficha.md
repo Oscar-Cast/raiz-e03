@@ -32,3 +32,8 @@ mismo PR que lo introduce.
 | Admin del directorio LDAP | `cn=admin,dc=litoralcafe,dc=mx` (contraseña `vault_ldap_admin_password`) | Cuenta administrativa que crea Debian al instalar `slapd` |
 | Esquema de personas y grupos en LDAP | Usuarios `inetOrgPerson` + `shadowAccount` con `mail` = `<uid>@litoralcafe.mx`; grupos `groupOfNames` (un grupo sin miembros lleva a `cn=admin` como marcador) | `groupOfNames` lo entienden el IdP y el correo; `shadowAccount` permite expirar cuentas |
 | Expiración en LDAP | `shadowExpire` (días desde 1970): temporales = 1 de marzo de la temporada, solo al crear; bajas = `1` | Implementa "expiran a fin de febrero" y la baja inmediata (U5) |
+| IdP (hq-xal-idp01) | Keycloak 26.8.2 en Podman, HTTPS 443 (certificado autofirmado para `sso.litoralcafe.mx`), gestión solo en `127.0.0.1:9000` | Ver ADR 0006 |
+| MFA administrativo | Rol de realm `admin` asignado al grupo `ti`; flujo `navegador-litoralcafe` exige OTP (TOTP 6 dígitos) a ese rol | "MFA obligatorio para cuentas administrativas" (ficha 6.5) |
+| Cuenta de servicio LDAP del IdP | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` (solo lectura) | Federación de Keycloak con el directorio |
+| Redirect URIs de los clientes OIDC | `https://trazabilidad.litoralcafe.mx/*`, `https://tienda.litoralcafe.mx/*`, `https://hq-xal-mon01.int.litoralcafe.mx/*`, `https://mail.litoralcafe.mx/*` | Ver `docs/contratos/oidc.md` |
+| Secretos nuevos del IdP | `vault_ldap_bind_idp_password`, `vault_oidc_{portal_trazabilidad,tienda,monitoreo,webmail}_secret` | Bind del IdP al LDAP y secreto de cada cliente OIDC |

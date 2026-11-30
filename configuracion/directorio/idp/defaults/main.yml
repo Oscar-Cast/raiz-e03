@@ -1,0 +1,38 @@
+---
+# Keycloak en contenedor (Podman de Debian), versión fijada
+idp_imagen: quay.io/keycloak/keycloak:26.8.2
+idp_nombre: "sso.{{ dominio_publico }}"          # ficha 6.4: sso.litoralcafe.mx
+idp_url_publica: "https://{{ idp_nombre }}"
+idp_url_local: https://127.0.0.1                 # Ansible configura Keycloak por aquí
+idp_dir: /opt/keycloak
+idp_heap: "-Xms256m -Xmx768m"                    # la VM tiene 2 GB
+idp_admin_usuario: admin                         # contraseña: vault_idp_admin_password
+
+# Federación con el directorio LDAP (#23), solo lectura
+idp_ldap_url: "ldap://{{ hostvars['hq-xal-ldap01'].ip_ficha }}"
+idp_ldap_bind_dn: "cn=idp,ou=servicios,{{ ldap_base_dn }}"   # contraseña: vault_ldap_bind_idp_password
+idp_ldap_usuarios_dn: "ou=personas,{{ ldap_base_dn }}"
+idp_ldap_grupos_dn: "ou=grupos,{{ ldap_base_dn }}"
+
+# MFA obligatorio para cuentas administrativas = miembros del grupo ti de la ficha
+idp_grupo_mfa: ti
+idp_rol_admin: admin
+
+# Un cliente OIDC por aplicación (ficha 6.5). El secreto de cada uno está en el vault.
+idp_clientes:
+  - id: portal-trazabilidad
+    nombre: "Portal de trazabilidad"
+    url: "https://trazabilidad.{{ dominio_publico }}"
+    secreto: vault_oidc_portal_trazabilidad_secret
+  - id: tienda
+    nombre: "Tienda en línea"
+    url: "https://tienda.{{ dominio_publico }}"
+    secreto: vault_oidc_tienda_secret
+  - id: monitoreo
+    nombre: "Monitoreo"
+    url: "https://hq-xal-mon01.{{ dominio_interno }}"
+    secreto: vault_oidc_monitoreo_secret
+  - id: webmail
+    nombre: "Correo web"
+    url: "https://mail.{{ dominio_publico }}"
+    secreto: vault_oidc_webmail_secret

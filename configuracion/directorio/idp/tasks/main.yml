@@ -1,0 +1,13 @@
+---
+- name: Validar los clientes contra la ficha
+  ansible.builtin.assert:
+    that:
+      - (idp_clientes | map(attribute='id') | sort) == (idp_clientes_oidc | sort)
+    fail_msg: "Los clientes OIDC deben ser exactamente los de la ficha: {{ idp_clientes_oidc | join(', ') }}"
+    quiet: true
+
+- name: Instalar Keycloak
+  ansible.builtin.include_tasks: instalar.yml
+
+- name: Configurar el realm
+  ansible.builtin.include_tasks: configurar.yml
