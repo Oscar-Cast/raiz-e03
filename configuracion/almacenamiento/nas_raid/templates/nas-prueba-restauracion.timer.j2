@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Programa la prueba de restauración semanal del NAS
+
+[Timer]
+OnCalendar={{ nas_prueba_calendario }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

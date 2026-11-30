@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Respaldo {{ item.nivel }} del NAS (rsnapshot)
+RequiresMountsFor={{ nas_raid_montaje }}
+
+[Service]
+Type=oneshot
+{% if item.nivel == nas_respaldo_retencion[0].nivel %}
+{# Solo el nivel más frecuente copia datos nuevos; los demás únicamente rotan versiones. #}
+ExecStart=/usr/bin/rsnapshot sync
+{% endif %}
+ExecStart=/usr/bin/rsnapshot {{ item.nivel }}
