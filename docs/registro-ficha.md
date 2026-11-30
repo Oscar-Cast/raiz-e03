@@ -29,3 +29,6 @@ mismo PR que lo introduce.
 | Arreglo del NAS (ben-coa-nas01) | `/dev/md0`, RAID 5 (3 activos + 1 repuesto), ext4 etiqueta `nas`, montado en `/srv/nas` | U4, ver ADR 0004 |
 | Recursos SMB del NAS | `coatepec`, `huatusco`, `cordoba` en `/srv/nas/compartidos/`; grupos `planta-<sitio>`, `calidad-exportacion` (lectura), `ti` | Un recurso por planta, grupos con los nombres del directorio (ficha 6.5) |
 | Respaldos del NAS | rsnapshot en `/srv/nas/respaldos/`: 7 diarios, 4 semanales, 6 mensuales; prueba de restauración los domingos 05:00 | U4: respaldo versionado con restauración comprobada |
+| Admin del directorio LDAP | `cn=admin,dc=litoralcafe,dc=mx` (contraseña `vault_ldap_admin_password`) | Cuenta administrativa que crea Debian al instalar `slapd` |
+| Esquema de personas y grupos en LDAP | Usuarios `inetOrgPerson` + `shadowAccount` con `mail` = `<uid>@litoralcafe.mx`; grupos `groupOfNames` (un grupo sin miembros lleva a `cn=admin` como marcador) | `groupOfNames` lo entienden el IdP y el correo; `shadowAccount` permite expirar cuentas |
+| Expiración en LDAP | `shadowExpire` (días desde 1970): temporales = 1 de marzo de la temporada, solo al crear; bajas = `1` | Implementa "expiran a fin de febrero" y la baja inmediata (U5) |

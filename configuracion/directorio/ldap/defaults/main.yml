@@ -1,0 +1,32 @@
+---
+# Base del directorio (ficha 6.5): dc=litoralcafe,dc=mx
+ldap_base_dn_rol: "{{ ldap_base_dn }}"
+ldap_dominio: "{{ dominio_publico }}"            # slapd deriva la base de este dominio
+ldap_organizacion: "Grupo Litoral Café S.A. de C.V."
+ldap_admin_dn: "cn=admin,{{ ldap_base_dn_rol }}"
+ldap_uri: ldapi:///
+
+ldap_ous_raiz: [personas, grupos, servicios]
+ldap_ous_personas: [xalapa, coatepec, huatusco, cordoba, itinerantes, temporales]
+
+# Usuarios semilla (sección 4 de la ficha). uid = inicial + primer apellido, sin acentos.
+ldap_usuarios:
+  - { uid: rsolis, nombre: Renata, apellido: Solís, ou: xalapa, titulo: "Directora de TI" }
+  - { uid: imendoza, nombre: Iván, apellido: Mendoza, ou: coatepec, titulo: "Jefe de planta, Coatepec" }
+  - { uid: preyes, nombre: Paola, apellido: Reyes, ou: huatusco, titulo: "Jefa de planta, Huatusco" }
+  - { uid: turibe, nombre: Tomás, apellido: Uribe, ou: cordoba, titulo: "Jefe de planta, Córdoba" }
+
+# Grupos (groupOfNames). Miembros por uid; un grupo sin miembros lleva al admin como marcador
+# porque groupOfNames exige al menos un "member".
+ldap_grupos:
+  - { nombre: ti, descripcion: "Tecnologías de la información", miembros: [rsolis] }
+  - { nombre: calidad-exportacion, descripcion: "Calidad y Exportación: solo lectura a evidencias de las tres plantas", miembros: [] }
+  - { nombre: planta-coatepec, descripcion: "Personal de la planta de Coatepec (BEN-COA)", miembros: [imendoza] }
+  - { nombre: planta-huatusco, descripcion: "Personal de la planta de Huatusco (BEN-HUA)", miembros: [preyes] }
+  - { nombre: planta-cordoba, descripcion: "Personal de la planta de Córdoba (BEN-COR)", miembros: [turibe] }
+
+# Bajas: uids que quedan expirados de inmediato (shadowExpire = 1, incidente de U5)
+ldap_usuarios_baja: []
+
+# Fin de la temporada de cosecha (1 de marzo). Se escribe SOLO al crear la cuenta tmp-.
+ldap_expira_temporales: "{{ now().year + (1 if now().month >= 3 else 0) }}-03-01"
