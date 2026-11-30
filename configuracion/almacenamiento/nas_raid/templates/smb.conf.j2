@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
 [global]
-   workgroup = LITORAL
+   workgroup = {{ netbios_ad }}
    server string = NAS de BEN-COA ({{ inventory_hostname }})
    server role = standalone server
    security = user
