@@ -1,0 +1,37 @@
+---
+# --- Arreglo RAID (ver docs/adr/0004-nas-raid5-respaldos.md)
+# RAID 5 con 3 discos activos + 1 de repuesto en caliente: si un disco falla, mdadm reconstruye
+# solo sobre el repuesto, sin que nadie tenga que ir a la planta.
+# Los discos se nombran por ruta física (by-path) para que no cambien entre arranques.
+# En otro hipervisor revisa `ls -l /dev/disk/by-path/` y ajusta estas dos listas.
+nas_raid_discos:
+  - /dev/disk/by-path/pci-0000:00:10.0-scsi-0:0:1:0
+  - /dev/disk/by-path/pci-0000:00:10.0-scsi-0:0:2:0
+  - /dev/disk/by-path/pci-0000:00:10.0-scsi-0:0:3:0
+nas_raid_repuestos:
+  - /dev/disk/by-path/pci-0000:00:10.0-scsi-0:0:4:0
+nas_raid_nivel: 5
+nas_raid_dispositivo: /dev/md0
+nas_raid_nombre: nas
+nas_raid_etiqueta: nas               # etiqueta del sistema de archivos ext4
+nas_raid_montaje: /srv/nas
+
+# --- Recursos compartidos (SMB). Un recurso por planta.
+# Los grupos se llaman igual que en el directorio (ficha 6.5) para integrarlos después con LDAP/AD.
+nas_compartidos:
+  - { nombre: coatepec, grupo: planta-coatepec }
+  - { nombre: huatusco, grupo: planta-huatusco }
+  - { nombre: cordoba, grupo: planta-cordoba }
+nas_grupo_lectura: calidad-exportacion   # solo lectura de las evidencias de las tres plantas (ficha 4)
+nas_grupo_admin: ti                      # lectura y escritura en todo
+
+# --- Respaldos versionados con rsnapshot (instantáneas con enlaces duros)
+nas_respaldo_retencion:
+  - { nivel: diario, cantidad: 7, calendario: "*-*-* 02:00:00" }
+  - { nivel: semanal, cantidad: 4, calendario: "Mon *-*-* 03:00:00" }
+  - { nivel: mensual, cantidad: 6, calendario: "*-*-01 04:00:00" }
+
+# --- Prueba de restauración automática (semanal). Usa el recurso de Huatusco:
+# es el sitio que perdió su disco de respaldos (incidente U4).
+nas_prueba_recurso: huatusco
+nas_prueba_calendario: "Sun *-*-* 05:00:00"

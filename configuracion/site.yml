@@ -28,7 +28,8 @@
 # --- U4 · Almacenamiento (Abdel)
 - name: NAS con RAID
   hosts: nas
-  roles: []          # - nas_raid
+  roles:
+    - nas_raid
 
 # --- U6 · Virtualización (Abdel)
 - name: Hipervisor tipo 1

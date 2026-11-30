@@ -4,4 +4,6 @@ Agrega `-e entorno=dev --vault-password-file .vault_pass` cuando trabajes por Ta
 
 | Prueba | Qué demuestra | Cómo |
 |---|---|---|
+| `nas-restauracion.yml` | U4: un archivo respaldado se restaura idéntico (SHA-256) | `ansible-playbook pruebas/nas-restauracion.yml` |
+| `nas-falla-disco.yml` | U4: con un disco fallido el arreglo sigue en línea, se reconstruye solo y el disco se reincorpora | `ansible-playbook pruebas/nas-falla-disco.yml` |
 | `hv-contenedor.yml` | U6: el contenedor de prueba que crea el rol `proxmox` corre Debian 13, arrancó sin fallas y tiene red | `ansible-playbook pruebas/hv-contenedor.yml` |

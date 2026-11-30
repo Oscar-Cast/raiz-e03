@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+# rsnapshot exige TABULADORES entre campos.
+config_version	1.2
+snapshot_root	{{ nas_raid_montaje }}/respaldos/
+no_create_root	1
+cmd_cp	/bin/cp
+cmd_rm	/bin/rm
+cmd_rsync	/usr/bin/rsync
+cmd_logger	/usr/bin/logger
+{% for r in nas_respaldo_retencion %}
+retain	{{ r.nivel }}	{{ r.cantidad }}
+{% endfor %}
+verbose	2
+loglevel	3
+logfile	/var/log/rsnapshot.log
+lockfile	/run/rsnapshot.pid
+# sync_first: "rsnapshot sync" copia sin rotar; la prueba de restauración lo usa sin tocar las versiones.
+sync_first	1
+backup	{{ nas_raid_montaje }}/compartidos/	localhost/

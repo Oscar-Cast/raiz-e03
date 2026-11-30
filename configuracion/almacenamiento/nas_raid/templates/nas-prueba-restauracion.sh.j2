@@ -1,0 +1,40 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Prueba de restauración del NAS (U4). Demuestra que un respaldo SÍ se puede recuperar:
+#   1. escribe un archivo testigo con contenido aleatorio en el recurso de {{ nas_prueba_recurso }}
+#   2. lo respalda con rsnapshot (sync, sin rotar las versiones diarias)
+#   3. borra el original, como si alguien lo hubiera perdido
+#   4. lo restaura desde el respaldo y compara el SHA-256
+# Sale con código 0 si la restauración es idéntica y 1 si no. Bitácora: /var/log/nas-prueba-restauracion.log
+set -euo pipefail
+exec > >(tee -a /var/log/nas-prueba-restauracion.log) 2>&1
+
+ORIGEN="{{ nas_raid_montaje }}/compartidos/{{ nas_prueba_recurso }}/.prueba-restauracion"
+COPIA="{{ nas_raid_montaje }}/respaldos/.sync/localhost{{ nas_raid_montaje }}/compartidos/{{ nas_prueba_recurso }}/.prueba-restauracion"
+NOMBRE="testigo-$(date +%Y%m%d-%H%M%S).bin"
+
+echo "== $(date -Is) prueba de restauración en {{ inventory_hostname }}"
+grep -q '\[U' /proc/mdstat && echo "estado RAID: $(grep -A1 '^md' /proc/mdstat | tail -1 | grep -o '\[[U_]*\]')"
+
+install -d -m 2770 -g {{ (nas_compartidos | selectattr('nombre', 'equalto', nas_prueba_recurso) | first).grupo }} "$ORIGEN"
+head -c 1M /dev/urandom > "$ORIGEN/$NOMBRE"
+ANTES=$(sha256sum "$ORIGEN/$NOMBRE" | cut -d' ' -f1)
+echo "1. testigo creado: $NOMBRE sha256=$ANTES"
+
+rsnapshot sync
+echo "2. respaldo hecho (rsnapshot sync)"
+
+rm -f "$ORIGEN/$NOMBRE"
+[ ! -e "$ORIGEN/$NOMBRE" ] && echo "3. original borrado"
+
+cp -a "$COPIA/$NOMBRE" "$ORIGEN/$NOMBRE"
+DESPUES=$(sha256sum "$ORIGEN/$NOMBRE" | cut -d' ' -f1)
+echo "4. restaurado desde $COPIA sha256=$DESPUES"
+
+rm -f "$ORIGEN/$NOMBRE"
+if [ "$ANTES" = "$DESPUES" ]; then
+  echo "RESULTADO: OK, el archivo restaurado es idéntico"
+else
+  echo "RESULTADO: FALLA, el SHA-256 no coincide"
+  exit 1
+fi
