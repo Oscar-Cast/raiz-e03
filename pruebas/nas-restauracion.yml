@@ -1,0 +1,16 @@
+---
+# Ejecuta a demanda la prueba de restauración del NAS (la misma que corre cada semana sola).
+#   ansible-playbook pruebas/nas-restauracion.yml -e entorno=dev --vault-password-file .vault_pass
+- name: Prueba de restauración del NAS
+  hosts: nas
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Ejecutar la prueba (respalda, borra, restaura y compara SHA-256)
+      ansible.builtin.command: /usr/local/sbin/nas-prueba-restauracion
+      register: prueba
+      changed_when: false
+
+    - name: Resultado
+      ansible.builtin.debug:
+        var: prueba.stdout_lines

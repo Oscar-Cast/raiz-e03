@@ -1,0 +1,78 @@
+---
+- name: Consultar si el arreglo ya existe
+  ansible.builtin.command: mdadm --detail --export {{ nas_raid_dispositivo }}
+  register: nas_raid_detalle
+  changed_when: false
+  failed_when: false
+
+- name: Antes de crear el arreglo, comprobar que los discos estén vacíos
+  when: nas_raid_detalle.rc != 0
+  block:
+    - name: Buscar firmas (particiones, sistemas de archivos, RAID previo)
+      ansible.builtin.command: wipefs --no-act --noheadings {{ item }}
+      loop: "{{ nas_raid_discos + nas_raid_repuestos }}"
+      register: nas_raid_firmas
+      changed_when: false
+
+    - name: Detenerse si algún disco tiene datos (no se borra nada sin confirmación humana)
+      ansible.builtin.assert:
+        that: nas_raid_firmas.results | map(attribute='stdout') | select | list | length == 0
+        fail_msg: >-
+          Algún disco del arreglo no está vacío. Revísalo a mano con `wipefs -n <disco>` y,
+          solo si el humano lo confirma, límpialo con `wipefs -a`.
+
+    - name: Crear el arreglo RAID con repuesto en caliente, nivel {{ nas_raid_nivel }}
+      ansible.builtin.command: >-
+        mdadm --create {{ nas_raid_dispositivo }} --run --metadata=1.2
+        --name={{ nas_raid_nombre }} --level={{ nas_raid_nivel }}
+        --raid-devices={{ nas_raid_discos | length }}
+        --spare-devices={{ nas_raid_repuestos | length }}
+        {{ (nas_raid_discos + nas_raid_repuestos) | join(' ') }}
+      changed_when: true
+
+# Se lee aparte (y no dentro del bloque) porque un `register` en una tarea saltada
+# sobrescribe la variable con un resultado vacío.
+- name: Leer el UUID del arreglo
+  ansible.builtin.command: mdadm --detail --export {{ nas_raid_dispositivo }}
+  register: nas_raid_actual
+  changed_when: false
+
+- name: Registrar el arreglo en mdadm.conf para que se ensamble al arrancar
+  ansible.builtin.lineinfile:
+    path: /etc/mdadm/mdadm.conf
+    regexp: '^ARRAY {{ nas_raid_dispositivo }} '
+    line: >-
+      ARRAY {{ nas_raid_dispositivo }} metadata=1.2
+      UUID={{ nas_raid_actual.stdout | regex_search('MD_UUID=(\S+)', '\1') | first }}
+  notify: Actualizar initramfs
+
+- name: Alertas de mdadm al correo local de root
+  ansible.builtin.lineinfile:
+    path: /etc/mdadm/mdadm.conf
+    regexp: '^MAILADDR '
+    line: MAILADDR root
+
+- name: Sistema de archivos ext4 en el arreglo (no reformatea si ya existe)
+  community.general.filesystem:
+    dev: "{{ nas_raid_dispositivo }}"
+    fstype: ext4
+    opts: -L {{ nas_raid_etiqueta }}
+
+- name: Montar el arreglo
+  ansible.posix.mount:
+    path: "{{ nas_raid_montaje }}"
+    src: LABEL={{ nas_raid_etiqueta }}
+    fstype: ext4
+    opts: defaults,nofail
+    state: mounted
+
+- name: Carpetas raíz del NAS
+  ansible.builtin.file:
+    path: "{{ nas_raid_montaje }}/{{ item.nombre }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.modo }}"
+  loop:
+    - { nombre: compartidos, modo: "0755" }
+    - { nombre: respaldos, modo: "0700" }
