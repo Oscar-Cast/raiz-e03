@@ -105,8 +105,9 @@
       Reenviadores: "{{ ad_dns_reenviadores }}"
     script: |
       param([string[]]$Reenviadores)
-      $actual = @((Get-DnsServerForwarder).IPAddress | ForEach-Object { $_.IPAddressToString })
-      if (-not (Compare-Object $actual $Reenviadores -SyncWindow 0)) { $Ansible.Changed = $false; return }
+      $actual = @((Get-DnsServerForwarder).IPAddress | Where-Object { $_ } | ForEach-Object { "$_" })
+      # En un DC recién creado puede no haber reenviadores: Compare-Object no acepta una lista vacía
+      if ($actual.Count -gt 0 -and -not (Compare-Object $actual $Reenviadores -SyncWindow 0)) { $Ansible.Changed = $false; return }
       Set-DnsServerForwarder -IPAddress $Reenviadores
       $Ansible.Changed = $true
 
@@ -161,8 +162,11 @@
     enabled: "{{ item.uid not in ad_usuarios_baja }}"
     groups:
       add: "{{ item.grupos | default([]) }}"
+    # Solo al crear: si se reescribiera en cada ejecución, una cuenta tmp- vencida se reactivaría otro año (incidente de U5)
     attributes:
-      set: "{{ {'accountExpires': {'type': 'date_time', 'value': ad_expira_temporales}} if item.uid is match('^tmp-') else {} }}"
+      set: >-
+        {{ {'accountExpires': {'type': 'date_time', 'value': ad_expira_temporales}}
+           if (item.uid is match('^tmp-') and item.uid not in ad_existentes.output) else {} }}
     state: present
   loop: "{{ ad_usuarios }}"
   loop_control:
