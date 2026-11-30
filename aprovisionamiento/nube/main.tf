@@ -14,6 +14,11 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
     }
+    # Solo para etiquetar los discos del SO, que azurerm no etiqueta (ver más abajo)
+    azapi = {
+      source  = "azure/azapi"
+      version = "~> 2.0"
+    }
   }
 }
 
@@ -178,6 +183,18 @@ resource "azurerm_linux_virtual_machine" "vm" {
     nombre          = each.key
     usuarios_github = var.usuarios_github
   }))
+}
+
+# Los discos del SO los crea Azure junto con la VM y no heredan sus etiquetas; la ficha (6.6)
+# las exige en todos los recursos. Se aplican con un PATCH de etiquetas sobre cada disco.
+resource "azapi_update_resource" "etiquetas_disco_so" {
+  for_each    = local.vms
+  type        = "Microsoft.Compute/disks@2024-03-02"
+  resource_id = "${azurerm_resource_group.nube.id}/providers/Microsoft.Compute/disks/raiz-${var.equipo}-${each.key}-osdisk"
+  body = {
+    tags = local.etiquetas
+  }
+  depends_on = [azurerm_linux_virtual_machine.vm]
 }
 
 output "prefijo" { value = local.prefijo }
