@@ -1,0 +1,195 @@
+---
+- name: Validar usuarios contra la convención de la ficha
+  ansible.builtin.assert:
+    that:
+      - item.uid is match('^(tmp-)?[a-z]+$')
+      - item.ou in ad_ous_personas
+      - (item.uid is match('^tmp-')) == (item.ou == 'temporales')
+    fail_msg: "Usuario {{ item.uid }}: uid en minúsculas sin acentos; los tmp- van en ou temporales y solo ellos"
+    quiet: true
+  loop: "{{ ad_usuarios }}"
+  loop_control:
+    label: "{{ item.uid }}"
+
+- name: SSH y ping permitidos en todos los perfiles de red
+  # Al promover o unir al dominio la red pasa al perfil Dominio; la regla de OpenSSH solo cubre Privado
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      if ((Get-NetFirewallRule -Name OpenSSH-Server-In-TCP).Profile.ToString() -ne 'Any') {
+        Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Any
+        $Ansible.Changed = $true
+      }
+      foreach ($r in @(Get-NetFirewallRule -Name 'FPS-ICMP4-ERQ-In*' | Where-Object { $_.Enabled -ne 'True' })) {
+        Set-NetFirewallRule -Name $r.Name -Enabled True
+        $Ansible.Changed = $true
+      }
+
+- name: Tailscale no toma el DNS del servidor
+  # Con accept-dns, Tailscale crea una regla NRPT "." que manda todo a 100.100.100.100 y oculta el dominio de AD
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      $ts = 'C:\Program Files\Tailscale\tailscale.exe'
+      if (-not (Test-Path $ts)) { return }
+      if ((& $ts debug prefs | ConvertFrom-Json).CorpDNS) {
+        & $ts set --accept-dns=false
+        $Ansible.Changed = $true
+      }
+
+- name: Funciones de AD DS y DNS
+  ansible.windows.win_feature:
+    name: [AD-Domain-Services, DNS]
+    include_management_tools: true
+    state: present
+
+- name: ¿Ya es controlador de dominio?
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      (Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4
+  register: ad_es_dc
+
+- name: Preparar la promoción (solo la primera vez)
+  when: not (ad_es_dc.output[0] | bool)
+  block:
+    - name: Nombre del Administrador local (SID -500; en es-ES es "Administrador")
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          (Get-LocalUser | Where-Object { $_.SID.Value -like '*-500' }).Name
+      register: ad_admin_local
+
+    # Al crear el bosque, el Administrador local pasa a ser el Administrador del dominio
+    - name: Contraseña del Administrador (será la del dominio)
+      ansible.windows.win_user:
+        name: "{{ ad_admin_local.output[0] }}"
+        password: "{{ vault_ad_admin_password }}"
+        update_password: always
+        password_never_expires: true
+
+- name: Crear el bosque del dominio de la ficha
+  microsoft.ad.domain:
+    dns_domain_name: "{{ ad_dominio }}"
+    domain_netbios_name: "{{ ad_netbios }}"
+    safe_mode_password: "{{ vault_ad_safemode_password }}"
+    install_dns: true
+    reboot: true
+
+- name: Esperar a que AD responda
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      (Get-ADDomain).NetBIOSName
+  register: ad_dominio_listo
+  retries: 30
+  delay: 20
+  until: ad_dominio_listo is succeeded
+
+- name: DNS solo escucha en la IP de la ficha
+  ansible.windows.win_powershell:
+    parameters:
+      Ip: "{{ ad_dns_ip_escucha }}"
+    script: |
+      param([string]$Ip)
+      $s = Get-DnsServerSetting -All
+      $actual = @($s.ListeningIPAddress | ForEach-Object { "$_" })   # en 2025 son cadenas, no IPAddress
+      if ($actual.Count -eq 1 -and $actual[0] -eq $Ip) { $Ansible.Changed = $false; return }
+      $s.ListeningIPAddress = @([ipaddress]$Ip)
+      Set-DnsServerSetting -InputObject $s
+      $Ansible.Changed = $true
+
+- name: Reenviadores DNS
+  ansible.windows.win_powershell:
+    parameters:
+      Reenviadores: "{{ ad_dns_reenviadores }}"
+    script: |
+      param([string[]]$Reenviadores)
+      $actual = @((Get-DnsServerForwarder).IPAddress | Where-Object { $_ } | ForEach-Object { "$_" })
+      # En un DC recién creado puede no haber reenviadores: Compare-Object no acepta una lista vacía
+      if ($actual.Count -gt 0 -and -not (Compare-Object $actual $Reenviadores -SyncWindow 0)) { $Ansible.Changed = $false; return }
+      Set-DnsServerForwarder -IPAddress $Reenviadores
+      $Ansible.Changed = $true
+
+- name: OUs de primer nivel
+  microsoft.ad.ou:
+    name: "{{ item }}"
+    path: "{{ ad_dn_base }}"
+    state: present
+  loop: "{{ ad_ous_raiz }}"
+
+- name: OUs de personas por sitio
+  microsoft.ad.ou:
+    name: "{{ item }}"
+    path: "OU=personas,{{ ad_dn_base }}"
+    state: present
+  loop: "{{ ad_ous_personas }}"
+
+- name: Grupos
+  microsoft.ad.group:
+    name: "{{ item.nombre }}"
+    sam_account_name: "{{ item.nombre }}"
+    description: "{{ item.descripcion }}"
+    scope: global
+    category: security
+    path: "OU=grupos,{{ ad_dn_base }}"
+    state: present
+  loop: "{{ ad_grupos }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+
+- name: Usuarios que ya existen
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      @(Get-ADUser -Filter * | ForEach-Object { $_.SamAccountName })
+  register: ad_existentes
+
+- name: Usuarios
+  microsoft.ad.user:
+    name: "{{ item.uid }}"
+    sam_account_name: "{{ item.uid }}"
+    upn: "{{ item.uid }}@{{ ad_dominio }}"
+    firstname: "{{ item.nombre }}"
+    surname: "{{ item.apellido }}"
+    display_name: "{{ item.nombre }} {{ item.apellido }}"
+    description: "{{ item.descripcion | default(omit) }}"
+    path: "OU={{ item.ou }},OU=personas,{{ ad_dn_base }}"
+    password: "{{ vault_ad_password_inicial }}"
+    update_password: on_create
+    # Solo al crear: obliga a cambiar la contraseña inicial en el primer inicio
+    password_expired: "{{ true if item.uid not in ad_existentes.output else omit }}"
+    enabled: "{{ item.uid not in ad_usuarios_baja }}"
+    groups:
+      add: "{{ item.grupos | default([]) }}"
+    # Solo al crear: si se reescribiera en cada ejecución, una cuenta tmp- vencida se reactivaría otro año (incidente de U5)
+    attributes:
+      set: >-
+        {{ {'accountExpires': {'type': 'date_time', 'value': ad_expira_temporales}}
+           if (item.uid is match('^tmp-') and item.uid not in ad_existentes.output) else {} }}
+    state: present
+  loop: "{{ ad_usuarios }}"
+  loop_control:
+    label: "{{ item.uid }}"
+
+- name: Bajas (cuentas deshabilitadas de inmediato)
+  microsoft.ad.user:
+    name: "{{ item }}"
+    enabled: false
+    state: present
+  loop: "{{ ad_usuarios_baja | intersect(ad_existentes.output) }}"
+
+- name: Comprobar el dominio
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      $d = Get-ADDomain
+      [pscustomobject]@{ dns = $d.DNSRoot; netbios = $d.NetBIOSName }
+  register: ad_comprobacion
+
+- name: El dominio coincide con la ficha
+  ansible.builtin.assert:
+    that:
+      - ad_comprobacion.output[0].dns == ad_dominio
+      - ad_comprobacion.output[0].netbios == ad_netbios
+    quiet: true

@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: proxmox_repos
+  author: Abdel (operador-abdel)
+  description: Repositorios de Proxmox VE sin suscripción; corre antes de comun para que apt no falle con 401
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []
