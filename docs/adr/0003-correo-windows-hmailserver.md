@@ -1,4 +1,4 @@
-# ADR 0002 — Servidor de correo Windows: hMailServer
+# ADR 0003 — Servidor de correo Windows: hMailServer
 
 - Estado: propuesto
 - Fecha: 2026-11-29

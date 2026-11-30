@@ -1,6 +1,6 @@
 # Rol `correo_windows` (U3 · ben-cor-mail01)
 
-Correo de **`litoralcafe.mx`** con **hMailServer 5.7.2** (ver ADR 0002). Responde al incidente
+Correo de **`litoralcafe.mx`** con **hMailServer 5.7.2** (ver ADR 0003). Responde al incidente
 de U3: la factura a un cliente europeo llega a spam porque sale de un dominio personal.
 
 ## Qué hace
