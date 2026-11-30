@@ -1,0 +1,54 @@
+---
+- name: "Red que le corresponde al contenedor {{ ct.vmid }}"
+  ansible.builtin.set_fact:
+    hv_ct_ip: >-
+      {{ 'dhcp' if (entorno == 'dev' or not (ct.ip_ficha | default('')))
+         else ct.ip_ficha ~ '/' ~ hv_prefijo_ficha }}
+
+- name: "Estado del contenedor {{ ct.vmid }}"
+  ansible.builtin.command: pct status {{ ct.vmid }}
+  register: hv_ct_estado
+  changed_when: false
+  check_mode: false   # solo lee: también corre con --check
+  failed_when: false
+
+- name: "Crear el contenedor {{ ct.nombre }}"
+  ansible.builtin.command: >-
+    pct create {{ ct.vmid }} {{ hv_plantilla.stdout }}
+    --hostname {{ ct.nombre }}
+    --memory {{ ct.memoria }} --cores {{ ct.nucleos }}
+    --rootfs {{ hv_almacen_discos }}:{{ ct.disco_gb }}
+    --net0 name=eth0,bridge={{ hv_puente }},ip={{ hv_ct_ip }}
+    --unprivileged 1 --features nesting=1 --onboot 1
+    --ssh-public-keys /home/ansible/.ssh/authorized_keys
+    --tags raiz;{{ ct.unidad | default('u6') }}
+    --description "{{ ct.descripcion | default('Administrado por Ansible') }}"
+  when: hv_ct_estado.rc != 0
+  changed_when: true
+
+# Si cambia el entorno (dev ↔ lan/final), la red del contenedor existente se ajusta conservando su MAC.
+# Con --check en un hipervisor nuevo el contenedor no se crea, así que no hay red que leer.
+- name: "Red actual del contenedor {{ ct.nombre }}"
+  ansible.builtin.command: pct config {{ ct.vmid }}
+  register: hv_ct_config
+  changed_when: false
+  check_mode: false   # solo lee: también corre con --check
+  when: hv_ct_estado.rc == 0 or not ansible_check_mode
+
+- name: "Ajustar la red del contenedor {{ ct.nombre }}"
+  vars:
+    hv_ct_net0: "{{ hv_ct_config.stdout | regex_search('^net0: (.*)$', '\\1', multiline=True) | first }}"
+    hv_ct_mac: "{{ hv_ct_net0 | regex_search('hwaddr=([0-9A-Fa-f:]+)', '\\1') | first }}"
+  ansible.builtin.command: >-
+    pct set {{ ct.vmid }} --net0
+    name=eth0,bridge={{ hv_puente }},hwaddr={{ hv_ct_mac }},ip={{ hv_ct_ip }}
+  when: >-
+    hv_ct_config is not skipped and (
+    ('bridge=' ~ hv_puente ~ ',') not in (hv_ct_net0 ~ ',')
+    or ('ip=' ~ hv_ct_ip ~ ',') not in (hv_ct_net0 ~ ','))
+  changed_when: true
+
+- name: "Encender el contenedor {{ ct.nombre }}"
+  ansible.builtin.command: pct start {{ ct.vmid }}
+  when: hv_ct_estado.rc != 0 or 'running' not in hv_ct_estado.stdout
+  changed_when: true

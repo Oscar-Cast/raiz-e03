@@ -1,0 +1,23 @@
+---
+# Proxmox VE ya viene instalado desde la ISO automática (ver ADR 0005); este rol lo deja
+# configurado igual siempre y crea los contenedores declarados aquí.
+hv_almacen_plantillas: local          # almacenamiento de tipo dir donde viven las plantillas LXC
+hv_almacen_discos: local-lvm          # discos raíz de los contenedores (LVM thin)
+hv_plantilla_patron: 'debian-13-standard_.*_amd64\.tar\.zst'   # Debian 13, SO base de la ficha
+
+# Red de los contenedores. En `dev` (Tailscale) toman IP por DHCP del puente; en `lan` y `final`
+# usan su IP de la ficha. En esos entornos el puente debe estar conectado a la red de la ficha
+# (en hardware real, vmbr0 es la NIC de servidores; en el laboratorio VMware, vmbr0 va por NAT).
+hv_puente: vmbr0
+hv_prefijo_ficha: 16          # máscara /16 del laboratorio (CLAUDE.md, "Cómo se conecta todo")
+
+# Contenedores LXC administrados por el rol. Sin virtualización anidada en el laboratorio solo
+# funcionan contenedores; en hardware real el mismo hipervisor también corre VMs KVM.
+hv_contenedores:
+  - vmid: 100
+    nombre: hq-xal-srv01              # contenedor de prueba de U6 (ver docs/registro-ficha.md)
+    ip_ficha: 10.10.1.15
+    memoria: 512                       # MiB
+    nucleos: 1
+    disco_gb: 4
+    descripcion: "U6: contenedor de prueba creado por Ansible (rol proxmox)"
