@@ -1,0 +1,54 @@
+---
+# Verificación U1 (issue #27): las 12 VMs del inventario aparecen solas en el monitoreo y, cuando
+# una se apaga, Alertmanager dispara la alerta HostCaido (y la manda por correo).
+#
+#   ansible-playbook pruebas/monitoreo-alerta.yml -e entorno=dev --vault-password-file .vault_pass \
+#     -e victima=ben-coa-srv01
+#
+# Mientras corre la fase 2, apaga la VM `victima` desde su hipervisor; en la fase 3 vuelve a
+# encenderla. La prueba espera hasta 10 minutos en cada fase.
+- name: Prueba de alerta del monitoreo
+  hosts: monitoreo
+  gather_facts: false
+  vars:
+    victima: ben-coa-srv01
+    prom: http://localhost:9090/api/v1/query
+    am: http://localhost:9093/api/v2/alerts
+  tasks:
+    - name: "Fase 1: hosts sondeados (deben ser todos los del inventario)"
+      ansible.builtin.uri:
+        url: "{{ prom }}?query=count(probe_success%7Bjob%3D%22ping%22%7D)"
+        return_content: true
+      register: cuenta
+
+    - name: Comparar con el inventario
+      ansible.builtin.assert:
+        that: (cuenta.json.data.result[0].value[1] | int) == (groups['all'] | length)
+        success_msg: "OK: {{ groups['all'] | length }} hosts en el monitoreo sin darlos de alta a mano"
+        fail_msg: "Hay {{ cuenta.json.data.result[0].value[1] }} hosts sondeados y {{ groups['all'] | length }} en el inventario"
+
+    - name: "Fase 2: esperando la alerta HostCaido (apaga ahora la VM {{ victima }})"
+      ansible.builtin.uri:
+        url: "{{ am }}?filter=alertname%3D%22HostCaido%22&filter=instance%3D%22{{ victima }}%22&active=true"
+        return_content: true
+      register: alerta
+      until: alerta.json | length > 0
+      retries: 60
+      delay: 10
+
+    - name: Alerta recibida
+      ansible.builtin.debug:
+        msg: "{{ alerta.json[0].labels.alertname }} · {{ alerta.json[0].annotations.descripcion }} · desde {{ alerta.json[0].startsAt }}"
+
+    - name: "Fase 3: esperando que la alerta se resuelva (enciende ahora la VM {{ victima }})"
+      ansible.builtin.uri:
+        url: "{{ am }}?filter=alertname%3D%22HostCaido%22&filter=instance%3D%22{{ victima }}%22&active=true"
+        return_content: true
+      register: resuelta
+      until: resuelta.json | length == 0
+      retries: 60
+      delay: 10
+
+    - name: Veredicto
+      ansible.builtin.debug:
+        msg: "OK: la caída de {{ victima }} generó HostCaido y se resolvió al volver."

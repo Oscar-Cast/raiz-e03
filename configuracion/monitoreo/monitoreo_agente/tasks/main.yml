@@ -1,0 +1,14 @@
+---
+- name: Agente de métricas node_exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Agente activo
+  ansible.builtin.service:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true

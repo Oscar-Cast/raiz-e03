@@ -1,0 +1,23 @@
+---
+# Monitoreo de RAÍZ en hq-xal-mon01 (ver docs/adr/0006-monitoreo-prometheus.md).
+# Los objetivos NO se dan de alta a mano: salen del inventario de Ansible (groups['all']).
+mon_retencion: 30d
+mon_intervalo: 30s
+
+# Grupos del inventario que indican el sitio de cada host (etiqueta "sitio" en las métricas)
+mon_grupos_sitio: [hq_xal, ben_coa, ben_hua, ben_cor, nube]
+
+# Sondeos sin agente para TODOS los hosts (Linux, Windows y nube)
+mon_puerto_ssh: 22
+# Agente node_exporter solo en Linux (rol monitoreo_agente)
+mon_puerto_node: 9100
+
+# Umbrales de alertas
+mon_caido_tras: 2m           # tiempo sin responder antes de alertar
+mon_disco_libre_min: 0.15     # alerta si queda menos del 15 % libre
+
+# Alertas por correo (U3). El buzón lo crea el dueño del correo: ver docs/contratos/monitoreo.md
+mon_alertas_para: "ti@{{ dominio_publico }}"
+mon_alertas_de: "monitoreo@{{ dominio_publico }}"
+mon_smtp_servidor: "{{ hostvars['ben-cor-mail01'].ansible_host }}:25"
+mon_smtp_tls: false           # hMailServer aún no tiene certificado (ver revisión del PR #36)

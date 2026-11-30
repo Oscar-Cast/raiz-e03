@@ -1,0 +1,62 @@
+# {{ ansible_managed }}
+groups:
+  - name: raiz
+    rules:
+      # Caído = no responde ni a ping ni a SSH (así un firewall que bloquea ICMP no da falsa alarma)
+      - alert: HostCaido
+        expr: max by (instance, sitio, dueno) (probe_success{job=~"ping|ssh"}) == 0
+        for: {{ mon_caido_tras }}
+        labels:
+          severidad: critica
+        annotations:
+{% raw %}
+          resumen: "{{ $labels.instance }} no responde"
+          descripcion: "{{ $labels.instance }} (sitio {{ $labels.sitio }}, responsable {{ $labels.dueno }}) no responde a ping ni a SSH."
+{% endraw %}
+
+      - alert: SSHCaido
+        expr: probe_success{job="ssh"} == 0 and on (instance) probe_success{job="ping"} == 1
+        for: 5m
+        labels:
+          severidad: aviso
+        annotations:
+{% raw %}
+          resumen: "{{ $labels.instance }} responde a ping pero no a SSH"
+          descripcion: "Ansible no podrá administrar {{ $labels.instance }} hasta que vuelva SSH."
+{% endraw %}
+
+      - alert: AgenteCaido
+        expr: up{job="nodos"} == 0
+        for: 5m
+        labels:
+          severidad: aviso
+        annotations:
+{% raw %}
+          resumen: "Sin métricas de sistema de {{ $labels.instance }}"
+          descripcion: "node_exporter no responde en {{ $labels.instance }}."
+{% endraw %}
+
+      - alert: DiscoCasiLleno
+        expr: >-
+          node_filesystem_avail_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs"}
+          / node_filesystem_size_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs"} < {{ mon_disco_libre_min }}
+        for: 10m
+        labels:
+          severidad: aviso
+        annotations:
+{% raw %}
+          resumen: "{{ $labels.instance }}: {{ $labels.mountpoint }} casi lleno"
+          descripcion: "Queda {{ $value | humanizePercentage }} libre en {{ $labels.mountpoint }}."
+{% endraw %}
+
+      # U4: el NAS perdió un disco (RAID degradado) aunque siga en línea
+      - alert: RaidDegradado
+        expr: (node_md_disks_required - ignoring (state) node_md_disks{state="active"}) > 0 or node_md_disks{state="failed"} > 0
+        for: 1m
+        labels:
+          severidad: critica
+        annotations:
+{% raw %}
+          resumen: "RAID {{ $labels.device }} degradado en {{ $labels.instance }}"
+          descripcion: "El arreglo {{ $labels.device }} perdió un disco. Revisa `mdadm --detail /dev/{{ $labels.device }}`."
+{% endraw %}

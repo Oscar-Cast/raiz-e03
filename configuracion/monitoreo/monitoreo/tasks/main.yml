@@ -1,0 +1,85 @@
+---
+- name: Paquetes de monitoreo (Debian main, sin repositorios externos)
+  ansible.builtin.apt:
+    name: [prometheus, prometheus-alertmanager, prometheus-blackbox-exporter]
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Retención de métricas
+  ansible.builtin.lineinfile:
+    path: /etc/default/prometheus
+    regexp: '^ARGS='
+    line: 'ARGS="--storage.tsdb.retention.time={{ mon_retencion }}"'
+  notify: Reiniciar prometheus
+
+- name: Carpetas de objetivos y reglas
+  ansible.builtin.file:
+    path: "/etc/prometheus/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [objetivos, reglas]
+
+# Un archivo por tipo de objetivo, generado del inventario. Prometheus los relee solo (file_sd),
+# así que agregar un host al inventario y aplicar el rol basta para que aparezca.
+- name: Objetivos desde el inventario
+  ansible.builtin.template:
+    src: objetivos.yml.j2
+    dest: "/etc/prometheus/objetivos/{{ item.nombre }}.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { nombre: todos, hosts: "{{ groups['all'] }}", puerto: "" }
+    - { nombre: linux, hosts: "{{ groups['linux'] }}", puerto: "{{ mon_puerto_node }}" }
+  loop_control:
+    label: "{{ item.nombre }} ({{ item.hosts | length }} hosts)"
+
+- name: Reglas de alerta
+  ansible.builtin.template:
+    src: reglas.yml.j2
+    dest: /etc/prometheus/reglas/raiz.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: promtool check rules %s
+  notify: Recargar prometheus
+
+- name: Configuración de Prometheus
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: promtool check config --syntax-only %s
+  notify: Recargar prometheus
+
+- name: Sondeos del blackbox exporter
+  ansible.builtin.template:
+    src: blackbox.yml.j2
+    dest: /etc/prometheus/blackbox.yml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar blackbox
+
+- name: Configuración de Alertmanager (correo)
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /etc/prometheus/alertmanager.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: amtool check-config %s
+  notify: Reiniciar alertmanager
+
+- name: Servicios activos
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop: [prometheus, prometheus-alertmanager, prometheus-blackbox-exporter]
