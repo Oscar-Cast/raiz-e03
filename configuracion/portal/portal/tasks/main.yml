@@ -1,0 +1,60 @@
+---
+- name: Docker y Compose de Debian
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Docker activo
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Directorio del portal
+  ansible.builtin.file:
+    path: "{{ portal_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Código e imagen del portal (contenedores/portal)
+  ansible.builtin.copy:
+    src: "{{ portal_fuente }}"
+    dest: "{{ portal_dir }}/fuente/"
+    mode: preserve
+  notify: Reconstruir portal
+
+- name: Variables de entorno (conexión a la base; contiene secretos)
+  ansible.builtin.template:
+    src: portal.env.j2
+    dest: "{{ portal_dir }}/portal.env"
+    mode: "0600"
+  no_log: true
+  notify: Reconstruir portal
+
+- name: Definición de Compose
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ portal_dir }}/compose.yaml"
+    mode: "0644"
+  notify: Reconstruir portal
+
+- name: Portal en marcha
+  community.docker.docker_compose_v2:
+    project_src: "{{ portal_dir }}"
+    build: policy
+    state: present
+
+- name: Aplicar cambios de código o configuración antes de verificar
+  ansible.builtin.meta: flush_handlers
+
+- name: Verificación — /salud responde ok con la base de datos
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ portal_puerto }}/salud"
+    return_content: true
+  register: portal_salud
+  until: portal_salud.status == 200 and portal_salud.json.base_de_datos == 'ok'
+  retries: 20
+  delay: 3
+  changed_when: false

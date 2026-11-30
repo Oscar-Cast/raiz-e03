@@ -42,11 +42,13 @@
 # --- U7 · Nube (orquestador)
 - name: Base de datos de trazabilidad
   hosts: db
-  roles: []          # - trazabilidad_db
+  roles:
+    - trazabilidad_db
 
 - name: Tienda y portal de trazabilidad
   hosts: app
-  roles: []          # - portal
+  roles:
+    - portal
 
 # --- U1 · Monitoreo (Abdel) — va al final para registrar todo lo anterior
 - name: Monitoreo y alertas

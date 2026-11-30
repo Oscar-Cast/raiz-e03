@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Litoral Café{% endblock %}</title>
+  <style>
+    :root { --cafe: #5b3a29; --crema: #f7f1ea; --texto: #2b2420; --borde: #ddd0c2; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--crema); color: var(--texto); }
+    header { background: var(--cafe); color: #fff; padding: 1rem; }
+    header a { color: #fff; margin-right: 1rem; text-decoration: none; }
+    header strong { margin-right: 2rem; }
+    main { max-width: 960px; margin: 0 auto; padding: 1rem; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { padding: .5rem; border-bottom: 1px solid var(--borde); text-align: left; vertical-align: top; }
+    input { padding: .5rem; width: 18rem; max-width: 100%; }
+    button { padding: .5rem 1rem; background: var(--cafe); color: #fff; border: 0; }
+    .agotado { color: #a33; }
+    footer { text-align: center; font-size: .8rem; color: #776; padding: 2rem 1rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Grupo Litoral Café</strong>
+    <a href="/trazabilidad">Trazabilidad</a>
+    <a href="/tienda">Tienda</a>
+  </header>
+  <main>{% block contenido %}{% endblock %}</main>
+  <footer>Proyecto RAÍZ · U7 · datos de demostración</footer>
+</body>
+</html>
