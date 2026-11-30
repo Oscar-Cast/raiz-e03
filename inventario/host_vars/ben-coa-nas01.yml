@@ -1,0 +1,18 @@
+---
+# Discos del RAID de ben-coa-nas01 (rol nas_raid, U4). Dependen del hipervisor que hospeda la VM,
+# por eso viven en el inventario y no en el rol: al reconstruir en otro hipervisor (U8) solo se
+# edita este archivo.
+#
+# Hoy la VM corre en VMware (laptop de Abdel), con un controlador SCSI en pci-0000:00:10.0:
+# disco 0 = sistema, discos 1-3 = RAID 5 activo, disco 4 = repuesto en caliente.
+#
+# Preferible /dev/disk/by-id/ (sigue al disco aunque cambie el controlador), pero VMware no da
+# número de serie a los discos virtuales salvo que el .vmx tenga  disk.EnableUUID = "TRUE".
+# Con eso activado: `ls -l /dev/disk/by-id/ | grep -v part` y reemplaza estas rutas.
+# En VirtualBox (controlador SATA de crear-vm-debian.ps1) las rutas son pci-0000:00:0d.0-ata-N.
+nas_raid_discos:
+  - /dev/disk/by-path/pci-0000:00:10.0-scsi-0:0:1:0
+  - /dev/disk/by-path/pci-0000:00:10.0-scsi-0:0:2:0
+  - /dev/disk/by-path/pci-0000:00:10.0-scsi-0:0:3:0
+nas_raid_repuestos:
+  - /dev/disk/by-path/pci-0000:00:10.0-scsi-0:0:4:0
