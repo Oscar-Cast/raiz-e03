@@ -1,0 +1,104 @@
+---
+# Simulacro U4: un disco del NAS falla en plena operación.
+# Criterio del issue #26: el arreglo sigue en línea, se reconstruye solo sobre el repuesto y los
+# datos no cambian. Al final el disco "fallido" se reincorpora como nuevo repuesto (queda igual
+# que al principio: 3 activos + 1 repuesto).
+#
+#   ansible-playbook pruebas/nas-falla-disco.yml -e entorno=dev --vault-password-file .vault_pass
+#
+# Solo afecta al arreglo de ben-coa-nas01. No borra datos de los recursos compartidos.
+- name: Simulacro de falla de disco en el NAS
+  hosts: nas
+  become: true
+  gather_facts: false
+  module_defaults:
+    ansible.builtin.shell:
+      executable: /bin/bash
+  vars:
+    md: md0
+    testigo: /srv/nas/compartidos/.simulacro-falla-disco.bin
+    # Estado del arreglo leído del kernel: degradado (0/1), acción de sincronía y repuestos
+    estado_cmd: >-
+      echo "DEGRADADO=$(cat /sys/block/{{ md }}/md/degraded)
+      ACCION=$(cat /sys/block/{{ md }}/md/sync_action)
+      REPUESTOS=$(mdadm --detail --export /dev/{{ md }} | grep -c 'ROLE=spare')"
+  tasks:
+    - name: El arreglo debe empezar sano (sin degradar y con repuesto)
+      ansible.builtin.shell: |
+        set -o pipefail
+        {{ estado_cmd }}
+      register: inicial
+      changed_when: false
+      failed_when: "'DEGRADADO=0' not in inicial.stdout or 'REPUESTOS=0' in inicial.stdout"
+
+    - name: Escribir un archivo testigo y guardar su SHA-256
+      ansible.builtin.shell: |
+        set -o pipefail
+        head -c 50M /dev/urandom > {{ testigo }} && sync
+        sha256sum {{ testigo }} | cut -d' ' -f1
+      register: suma_antes
+      changed_when: true
+
+    - name: Elegir el primer disco activo para "romperlo"
+      ansible.builtin.shell: |
+        set -o pipefail
+        mdadm --detail /dev/{{ md }} | awk '$NF ~ /^\/dev\// && /active sync/ {print $NF; exit}'
+      register: victima
+      changed_when: false
+
+    - name: Marcar el disco como fallido
+      ansible.builtin.command: mdadm --manage /dev/{{ md }} --fail {{ victima.stdout }}
+      changed_when: true
+
+    - name: El arreglo sigue en línea (degradado) y se puede leer y escribir
+      ansible.builtin.shell: |
+        set -o pipefail
+        {{ estado_cmd }}
+        mdadm --detail /dev/{{ md }} | grep -E 'State :' | xargs
+        touch /srv/nas/compartidos/.escritura-degradado && rm /srv/nas/compartidos/.escritura-degradado
+        sha256sum {{ testigo }} | cut -d' ' -f1
+      register: degradado
+      changed_when: false
+
+    - name: Mostrar el estado durante la falla
+      ansible.builtin.debug:
+        msg: "Disco fallido: {{ victima.stdout }} · {{ degradado.stdout_lines[0] }} · {{ degradado.stdout_lines[1] }}"
+
+    - name: Esperar a que termine la reconstrucción sobre el repuesto
+      ansible.builtin.shell: |
+        set -o pipefail
+        {{ estado_cmd }}
+      register: progreso
+      changed_when: false
+      until: "'DEGRADADO=0' in progreso.stdout and 'ACCION=idle' in progreso.stdout"
+      retries: 60
+      delay: 10
+
+    - name: Retirar el disco fallido y reincorporarlo como repuesto nuevo
+      ansible.builtin.shell: |
+        mdadm --manage /dev/{{ md }} --remove {{ victima.stdout }}
+        mdadm --zero-superblock {{ victima.stdout }}
+        mdadm --manage /dev/{{ md }} --add {{ victima.stdout }}
+      changed_when: true
+
+    - name: Comprobar el final (sano, con repuesto) y que el testigo no cambió
+      ansible.builtin.shell: |
+        set -o pipefail
+        {{ estado_cmd }}
+        echo "SUMA=$(sha256sum {{ testigo }} | cut -d' ' -f1)"
+        rm -f {{ testigo }}
+      register: final
+      changed_when: false
+
+    - name: Veredicto
+      ansible.builtin.assert:
+        that:
+          - "'DEGRADADO=1' in degradado.stdout"
+          - degradado.stdout_lines[-1] == suma_antes.stdout_lines[-1]
+          - "'DEGRADADO=0' in final.stdout"
+          - "'REPUESTOS=0' not in final.stdout"
+          - ("SUMA=" ~ suma_antes.stdout_lines[-1]) in final.stdout
+        success_msg: >-
+          OK: el arreglo siguió en línea con {{ victima.stdout }} fallido, se reconstruyó solo
+          sobre el repuesto y el archivo testigo conserva su SHA-256.
+        fail_msg: "FALLA: revisa la salida de mdadm arriba."

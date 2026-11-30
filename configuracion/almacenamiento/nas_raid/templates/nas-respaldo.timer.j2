@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Programa el respaldo {{ item.nivel }} del NAS
+
+[Timer]
+OnCalendar={{ item.calendario }}
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Prueba automática de restauración del NAS
+RequiresMountsFor={{ nas_raid_montaje }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nas-prueba-restauracion
