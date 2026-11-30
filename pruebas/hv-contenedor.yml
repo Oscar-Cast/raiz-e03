@@ -1,0 +1,43 @@
+---
+# Verificación U6 (issue #29): el contenedor de prueba que crea el rol `proxmox` en hq-xal-hv01
+# está encendido, arrancó bien, resuelve nombres y sale a internet.
+#   ansible-playbook pruebas/hv-contenedor.yml -e entorno=dev --vault-password-file .vault_pass
+- name: Verificar el contenedor de prueba del hipervisor
+  hosts: hipervisor
+  become: true
+  gather_facts: false
+  vars:
+    vmid: 100
+  tasks:
+    - name: Estado del contenedor y del sistema dentro de él
+      ansible.builtin.shell: |
+        set -o pipefail
+        echo "estado=$(pct status {{ vmid }} | awk '{print $2}')"
+        echo "nombre=$(pct exec {{ vmid }} -- hostname)"
+        echo "so=$(pct exec {{ vmid }} -- sh -c '. /etc/os-release; echo $PRETTY_NAME')"
+        echo "systemd=$(pct exec {{ vmid }} -- systemctl is-system-running --wait 2>&1 | tail -1)"
+        echo "ip=$(pct exec {{ vmid }} -- hostname -I | awk '{print $1}')"
+        # Salida real a internet: petición HTTP a deb.debian.org desde el contenedor
+        # (la plantilla estándar no trae curl; se usa /dev/tcp de bash)
+        respuesta=$(pct exec {{ vmid }} -- timeout 10 bash -c \
+          'exec 3<>/dev/tcp/deb.debian.org/80 && printf "HEAD / HTTP/1.1\r\nHost: deb.debian.org\r\nConnection: close\r\n\r\n" >&3 && head -1 <&3' \
+          | tr -d '\r' || true)
+        echo "http=${respuesta:-sin respuesta}"
+        [[ "$respuesta" =~ ^HTTP/1\.[01]\ [23][0-9][0-9] ]] && echo "internet=si" || echo "internet=no"
+      args:
+        executable: /bin/bash
+      register: hv_prueba
+      changed_when: false
+
+    - name: Resultado
+      ansible.builtin.debug:
+        var: hv_prueba.stdout_lines
+
+    - name: Veredicto
+      ansible.builtin.assert:
+        that:
+          - "'estado=running' in hv_prueba.stdout"
+          - "'systemd=running' in hv_prueba.stdout"
+          - "'internet=si' in hv_prueba.stdout"
+        success_msg: "OK: el contenedor {{ vmid }} corre Debian, arrancó sin fallas y sale a internet por HTTP."
+        fail_msg: "FALLA: revisa el resultado de arriba."

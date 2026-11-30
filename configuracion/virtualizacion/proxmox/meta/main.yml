@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: proxmox
+  author: Abdel (operador-abdel)
+  description: Hipervisor tipo 1 hq-xal-hv01 (Proxmox VE) con repositorios y contenedores LXC declarativos
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+# Por si el play temprano de site.yml no corrió (p. ej. `--tags` o un playbook aparte)
+dependencies:
+  - role: proxmox_repos
