@@ -1,0 +1,16 @@
+---
+- name: Paquetes del NAS
+  ansible.builtin.apt:
+    name: [mdadm, samba, rsnapshot, rsync, acl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Arreglo RAID y sistema de archivos
+  ansible.builtin.import_tasks: raid.yml
+
+- name: Recursos compartidos por planta
+  ansible.builtin.import_tasks: compartidos.yml
+
+- name: Respaldos versionados y prueba de restauración
+  ansible.builtin.import_tasks: respaldos.yml
