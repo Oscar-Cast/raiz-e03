@@ -11,9 +11,14 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
+  routes:
+    # Watchdog está siempre activa: solo sirve para comprobar que la cadena funciona
+    - receiver: nulo
+      matchers: ['alertname="Watchdog"']
 
 receivers:
   - name: correo-ti
     email_configs:
       - to: "{{ mon_alertas_para }}"
         send_resolved: true
+  - name: nulo

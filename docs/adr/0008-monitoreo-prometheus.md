@@ -25,6 +25,14 @@ laptops unidas por Tailscale.
 - **Servicios web por su endpoint de salud** (`mon_servicios_web`): hoy el portal
   (`http://nube-app01/salud`, que además confirma la base de datos).
 - **Alertas por correo** con Alertmanager al buzón `ti@litoralcafe.mx`.
+- **Superficie mínima** (revisión del PR #43): Alertmanager y blackbox escuchan solo en
+  `127.0.0.1` y Alertmanager no abre su puerto de clúster, porque sin login cualquiera de la red
+  podría crear silencios o usar blackbox para sondear URL arbitrarias. Prometheus (9090) y
+  `node_exporter` (9100) se protegen con una **tabla nftables propia** (`inet raiz_monitoreo`):
+  9100 solo desde mon01, 9090 solo desde gestión, ctl01 y la tailnet. Tabla propia en lugar de
+  un firewall completo para no pisar reglas de otros roles, de Docker ni de Tailscale.
+- **Vigilar al propio monitoreo**: `Watchdog` (siempre activa, sin correo), `MonitoreoDegradado`
+  (`up` de Prometheus, Alertmanager y blackbox) y `SinSondeos` (`absent()` de los ping).
 
 ## Alternativas consideradas
 - **Zabbix**: muy completo y con agente para Windows, pero necesita base de datos y servidor web;
@@ -44,7 +52,12 @@ laptops unidas por Tailscale.
 - **Qué le decimos al auditor**: los 12 hosts aparecen sin alta manual (prueba
   `pruebas/monitoreo-alerta.yml`) y al apagar uno se dispara `HostCaido`.
 - **Limitaciones**: Windows y nube solo tienen sondeos sin agente hasta que se instale
-  `windows_exporter` y se aplique `monitoreo_agente` en la nube. Las interfaces de Prometheus
-  (9090) y Alertmanager (9093) no tienen login: solo las alcanzan el equipo y las VMs por la ACL
-  de Tailscale. El correo sale sin TLS mientras el servidor de correo no tenga certificado.
-- **Pendiente**: Grafana con OIDC (cliente `monitoreo`, #24) y `windows_exporter`.
+  `windows_exporter` y se aplique `monitoreo_agente` en la nube. La interfaz de Prometheus
+  (9090) no tiene login: la limita el firewall de mon01 (gestión, ctl01 y tailnet), en `lan` y
+  en `dev`. Alertmanager solo se ve con un túnel SSH. El correo sale sin TLS mientras el servidor
+  de correo no tenga certificado. Si cae el propio Alertmanager nadie avisa por correo: falta un
+  "dead man's switch" externo que reciba el `Watchdog`. Versiones sin fijar (`state: present`):
+  aceptable con Debian stable, que solo publica correcciones.
+- **Pendiente**: Grafana con OIDC (cliente `monitoreo`, #24), `windows_exporter`, y en `lan`
+  confirmar que hay ruta de 10.10.0.0/16 a 10.20.0.0/16 para sondear la nube (si no, esos dos
+  hosts se sondean por su nombre de Tailscale).

@@ -1,5 +1,37 @@
 # {{ ansible_managed }}
 groups:
+  - name: raiz-monitoreo
+    rules:
+      # Siempre activa. Si no aparece en Alertmanager, Prometheus no está evaluando reglas o no
+      # llega a Alertmanager. No manda correo (ruta "nulo" en alertmanager.yml).
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severidad: ninguna
+        annotations:
+          resumen: "El monitoreo está vivo"
+
+      - alert: MonitoreoDegradado
+        expr: up{job=~"prometheus|alertmanager|blackbox"} == 0
+        for: 2m
+        labels:
+          severidad: critica
+        annotations:
+{% raw %}
+          resumen: "{{ $labels.job }} no responde en el servidor de monitoreo"
+          descripcion: "Mientras {{ $labels.job }} esté caído, otras alertas (p. ej. HostCaido) pueden no dispararse."
+{% endraw %}
+
+      # Sin esta regla, si blackbox deja de producir sondeos HostCaido nunca se dispara
+      - alert: SinSondeos
+        expr: absent(probe_success{job="ping"})
+        for: 5m
+        labels:
+          severidad: critica
+        annotations:
+          resumen: "No hay resultados de ping: el monitoreo está ciego"
+          descripcion: "Revisa prometheus-blackbox-exporter en el servidor de monitoreo."
+
   - name: raiz
     rules:
       # Caído = no responde ni a ping ni a SSH (así un firewall que bloquea ICMP no da falsa alarma)

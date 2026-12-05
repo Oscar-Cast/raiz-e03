@@ -5,6 +5,8 @@
 #   ansible-playbook pruebas/monitoreo-alerta.yml -e entorno=dev --vault-password-file .vault_pass \
 #     -e victima=ben-coa-srv01
 #
+# Córrela desde hq-xal-ctl01 (o desde una máquina que NO sea mon01): la fase 0 comprueba que los
+# puertos internos del monitoreo no se alcanzan desde fuera.
 # Mientras corre la fase 2, apaga la VM `victima` desde su hipervisor; en la fase 3 vuelve a
 # encenderla. La prueba espera hasta 10 minutos en cada fase.
 - name: Prueba de alerta del monitoreo
@@ -12,9 +14,33 @@
   gather_facts: false
   vars:
     victima: ben-coa-srv01
-    prom: http://localhost:9090/api/v1/query
-    am: http://localhost:9093/api/v2/alerts
+    prom: http://127.0.0.1:9090/api/v1/query
+    am: http://127.0.0.1:9093/api/v2/alerts
   tasks:
+    - name: "Fase 0: Alertmanager (9093/9094) y blackbox (9115) no se alcanzan desde fuera de mon01"
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ item }}"
+        state: stopped
+        timeout: 5
+      loop: [9093, 9094, 9115]
+      delegate_to: localhost
+
+    - name: "Fase 0: el 9100 de {{ victima }} solo responde a mon01"
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[victima].ansible_host }}"
+        port: 9100
+        state: stopped
+        timeout: 5
+      delegate_to: localhost
+
+    - name: "Fase 0: la alerta Watchdog está activa (Prometheus evalúa reglas y llega a Alertmanager)"
+      ansible.builtin.uri:
+        url: "{{ am }}?filter=alertname%3D%22Watchdog%22&active=true"
+        return_content: true
+      register: watchdog
+      failed_when: watchdog.json | length == 0
+
     - name: "Fase 1: hosts sondeados (deben ser todos los del inventario)"
       ansible.builtin.uri:
         url: "{{ prom }}?query=count(probe_success%7Bjob%3D%22ping%22%7D)"
@@ -23,9 +49,13 @@
 
     - name: Comparar con el inventario
       ansible.builtin.assert:
-        that: (cuenta.json.data.result[0].value[1] | int) == (groups['all'] | length)
+        that:
+          - cuenta.json.data.result | length > 0
+          - (cuenta.json.data.result[0].value[1] | int) == (groups['all'] | length)
         success_msg: "OK: {{ groups['all'] | length }} hosts en el monitoreo sin darlos de alta a mano"
-        fail_msg: "Hay {{ cuenta.json.data.result[0].value[1] }} hosts sondeados y {{ groups['all'] | length }} en el inventario"
+        fail_msg: >-
+          Hay {{ cuenta.json.data.result[0].value[1] if cuenta.json.data.result else 0 }} hosts
+          sondeados y {{ groups['all'] | length }} en el inventario
 
     - name: "Fase 2: esperando la alerta HostCaido (apaga ahora la VM {{ victima }})"
       ansible.builtin.uri:

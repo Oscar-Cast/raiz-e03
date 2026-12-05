@@ -7,7 +7,8 @@ se entera de las fallas cuando alguien se queja). Decisión en
 
 ## Qué hace
 1. Instala **Prometheus**, **Alertmanager** y **blackbox exporter** de Debian 13 (sin
-   repositorios externos). Retención de 30 días.
+   repositorios externos). Retención de 30 días con tope de 2 GB. Alertmanager y blackbox
+   escuchan solo en `127.0.0.1` (Alertmanager sin puerto de clúster).
 2. **Genera los objetivos desde el inventario** (`/etc/prometheus/objetivos/`):
    - `todos.yml`: los 12 hosts → ping (ICMP) y banner SSH, sin agente;
    - `linux.yml`: los hosts Linux → `node_exporter` en el 9100.
@@ -23,16 +24,30 @@ se entera de las fallas cuando alguien se queja). Decisión en
    | `DiscoCasiLleno` | menos del 15 % libre por 10 min | aviso |
    | `RaidDegradado` | un arreglo md perdió un disco (U4) | crítica |
    | `ServicioWebCaido` | el endpoint de salud no da 2xx o reporta una dependencia caída | crítica |
+   | `MonitoreoDegradado` | Prometheus, Alertmanager o blackbox no responden por 2 min | crítica |
+   | `SinSondeos` | no hay resultados de ping por 5 min (el monitoreo está ciego) | crítica |
+   | `Watchdog` | siempre activa; prueba que la cadena funciona (no manda correo) | ninguna |
 5. **Alertmanager** manda las alertas (y su resolución) a `ti@litoralcafe.mx` por SMTP
    (validado con `amtool check-config`).
 
 El rol `monitoreo_agente` instala y activa `prometheus-node-exporter`; en `site.yml` corre para el
-grupo `linux`, antes del play de monitoreo.
+grupo `linux`, antes del play de monitoreo. También pone el **firewall de los puertos del
+monitoreo** con una tabla nftables propia (`inet raiz_monitoreo`, en
+`/etc/nftables.d/raiz-monitoreo.nft`) que solo filtra esos puertos y no toca otras reglas:
+- en todos los Linux, el **9100** solo acepta conexiones de mon01 (su IP de la ficha y sus IP de
+  Tailscale);
+- en mon01, el **9090** solo acepta las subredes de gestión, `hq-xal-ctl01` y la tailnet
+  (`mon_acceso_web`).
+
+`nftables.service` queda habilitado para el arranque pero el rol nunca lo reinicia (su
+`/etc/nftables.conf` hace `flush ruleset` y borraría las reglas de Docker o Tailscale); solo
+recarga su propia tabla con `nft -f`.
 
 ## Variables principales
 | Variable | Por omisión |
 |---|---|
-| `mon_retencion` / `mon_intervalo` | `30d` / `30s` |
+| `mon_retencion` / `mon_retencion_tamano` / `mon_intervalo` | `30d` / `2GB` / `30s` |
+| `mon_acceso_web` (rol `monitoreo_agente`) | gestión de cada sitio, ctl01 y `100.64.0.0/10` |
 | `mon_servicios_web` | portal-trazabilidad en `http://nube-app01/salud` |
 | `mon_caido_tras` / `mon_disco_libre_min` | `2m` / `0.15` |
 | `mon_alertas_para` / `mon_alertas_de` | `ti@litoralcafe.mx` / `monitoreo@litoralcafe.mx` |
@@ -53,5 +68,7 @@ ansible-playbook pruebas/monitoreo-alerta.yml -e victima=ben-coa-srv01
 (Agrega `-e entorno=dev --vault-password-file .vault_pass` si trabajas por Tailscale.)
 
 ## Dónde ver el estado
-Prometheus en `http://hq-xal-mon01:9090` y Alertmanager en `http://hq-xal-mon01:9093`, solo desde
-la tailnet del equipo.
+- **Prometheus**: `http://hq-xal-mon01:9090`, solo desde gestión, ctl01 y la tailnet (firewall).
+  No tiene login todavía (llega con Grafana + OIDC, #24); la pestaña *Alerts* muestra las alertas.
+- **Alertmanager** solo escucha en localhost de mon01. Para verlo o crear un silencio:
+  `ssh -L 9093:127.0.0.1:9093 hq-xal-mon01` y abrir `http://localhost:9093`.

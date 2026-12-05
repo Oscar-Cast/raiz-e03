@@ -1,7 +1,7 @@
 ---
-- name: Agente de métricas node_exporter
+- name: Agente de métricas node_exporter y nftables
   ansible.builtin.apt:
-    name: prometheus-node-exporter
+    name: [prometheus-node-exporter, nftables]
     state: present
     install_recommends: false
     update_cache: true
@@ -12,3 +12,10 @@
     name: prometheus-node-exporter
     state: started
     enabled: true
+
+# --- Firewall: el 9100 solo para el servidor de monitoreo -------------------------------------
+# Se usa una tabla nftables propia (inet raiz_monitoreo) que solo filtra los puertos del
+# monitoreo: no toca reglas de otros roles, de Docker ni de Tailscale.
+
+- name: Firewall de los puertos del monitoreo
+  ansible.builtin.import_tasks: firewall.yml

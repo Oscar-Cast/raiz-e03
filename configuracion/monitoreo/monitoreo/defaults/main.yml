@@ -2,7 +2,14 @@
 # Monitoreo de RAÍZ en hq-xal-mon01 (ver docs/adr/0008-monitoreo-prometheus.md).
 # Los objetivos NO se dan de alta a mano: salen del inventario de Ansible (groups['all']).
 mon_retencion: 30d
+mon_retencion_tamano: 2GB     # tope en disco: se borra lo más viejo aunque no tenga 30 días
 mon_intervalo: 30s
+
+# Alertmanager y blackbox solo escuchan en localhost (los usa Prometheus en la misma VM).
+# Prometheus (9090) escucha en todas las interfaces y lo protege el firewall del rol
+# monitoreo_agente (variable mon_acceso_web).
+mon_escucha_alertmanager: 127.0.0.1:9093
+mon_escucha_blackbox: 127.0.0.1:9115
 
 # Grupos del inventario que indican el sitio de cada host (etiqueta "sitio" en las métricas)
 mon_grupos_sitio: [hq_xal, ben_coa, ben_hua, ben_cor, nube]

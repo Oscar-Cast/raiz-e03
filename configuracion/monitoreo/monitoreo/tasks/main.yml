@@ -7,12 +7,27 @@
     update_cache: true
     cache_valid_time: 3600
 
-- name: Retención de métricas
+# Argumentos de cada servicio (/etc/default/<servicio>, variable ARGS de su unidad systemd).
+# Alertmanager sin puerto de clúster (es uno solo) y, con blackbox, escuchando solo en localhost:
+# así nadie de la red puede crear silencios ni usar blackbox para sondear otras URL.
+- name: Retención de métricas y direcciones de escucha
   ansible.builtin.lineinfile:
-    path: /etc/default/prometheus
+    path: "/etc/default/{{ item.servicio }}"
     regexp: '^ARGS='
-    line: 'ARGS="--storage.tsdb.retention.time={{ mon_retencion }}"'
-  notify: Reiniciar prometheus
+    line: 'ARGS="{{ item.args }}"'
+  loop:
+    - servicio: prometheus
+      args: --storage.tsdb.retention.time={{ mon_retencion }} --storage.tsdb.retention.size={{ mon_retencion_tamano }}
+      handler: Reiniciar prometheus
+    - servicio: prometheus-alertmanager
+      args: --web.listen-address={{ mon_escucha_alertmanager }} --cluster.listen-address=
+      handler: Reiniciar alertmanager
+    - servicio: prometheus-blackbox-exporter
+      args: --config.file /etc/prometheus/blackbox.yml --web.listen-address={{ mon_escucha_blackbox }}
+      handler: Reiniciar blackbox
+  loop_control:
+    label: "{{ item.servicio }}"
+  notify: "{{ item.handler }}"
 
 - name: Carpetas de objetivos y reglas
   ansible.builtin.file:
