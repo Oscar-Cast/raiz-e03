@@ -6,6 +6,9 @@
     quiet: true
   loop: "{{ correo_buzones }}"
 
+- name: Windows Update sin instalar ni reiniciar por su cuenta
+  ansible.builtin.include_tasks: actualizaciones.yml
+
 - name: Unir al dominio de AD
   ansible.builtin.include_tasks: ad.yml
   when: correo_unir_a_ad

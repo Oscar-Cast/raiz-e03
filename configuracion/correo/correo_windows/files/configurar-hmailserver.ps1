@@ -1,6 +1,7 @@
 [CmdletBinding(SupportsShouldProcess)]
 param($AdminPass, $Dominio, $NombreSmtp, $Selector, $LlaveDkim, $CertTls, $ClaveTls,
       $PuertosJson, $RangosJson, [bool]$UsarAd, $AdNetbios, [string[]]$Buzones, $AliasJson,
+      $CuentasJson, $ListasJson,
       $RelayServidor, [int]$RelayPuerto, $RelayUsuario, $RelayPass, [bool]$RelayRotar)
 # Configura hMailServer por su API COM. Solo cambia lo que difiere (idempotente) y respeta --check.
 $ErrorActionPreference = 'Stop'
@@ -169,6 +170,58 @@ if ($dom) {
     }
     $m = @((Set-Si $al Value $a $de), (Set-Si $al Active $true $de))
     Guardar $al $m $nuevo
+  }
+}
+
+if ($dom) {
+  # --- Cuentas locales de servicio (no AD); la contraseña se valida sin leerla ---
+  foreach ($c in @($CuentasJson | ConvertFrom-Json)) {
+    $dir = "$($c.usuario)@$Dominio"
+    $a = $null
+    try { $a = $dom.Accounts.ItemByAddress($dir) } catch { }
+    $nueva = -not $a
+    if ($nueva) {
+      $cambios.Add("cuenta $dir creada")
+      if ($prueba) { continue }
+      $a = $dom.Accounts.Add(); $a.Address = $dir
+    }
+    $ma = @((Set-Si $a Active $true $dir), (Set-Si $a IsAD $false $dir))
+    if ($nueva -or -not $a.ValidatePassword($c.password)) {
+      if (-not $prueba) { $a.Password = $c.password }
+      $cambios.Add("$dir.contraseña"); $ma += $true
+    }
+    Guardar $a $ma $nueva
+  }
+
+  # --- Listas de distribución (solo correo autenticado) ---
+  $listas = $ListasJson | ConvertFrom-Json
+  foreach ($nombre in $listas.PSObject.Properties.Name) {
+    $dirLista = "$nombre@$Dominio"
+    $dl = $null
+    try { $dl = $dom.DistributionLists.ItemByAddress($dirLista) } catch { }
+    $nueva = -not $dl
+    if ($nueva) {
+      $cambios.Add("lista $dirLista creada")
+      if ($prueba) { continue }
+      $dl = $dom.DistributionLists.Add(); $dl.Address = $dirLista
+    }
+    $m = @((Set-Si $dl Active $true $dirLista), (Set-Si $dl Mode 0 $dirLista), (Set-Si $dl RequireSMTPAuth $true $dirLista))
+    Guardar $dl $m $nueva
+    $deseados = @($listas.$nombre | ForEach-Object { "$_@$Dominio" })
+    $actuales = @()
+    for ($i = $dl.Recipients.Count - 1; $i -ge 0; $i--) {
+      $r = $dl.Recipients.Item($i)
+      if ($deseados -notcontains $r.RecipientAddress) {
+        $cambios.Add("$dirLista sin $($r.RecipientAddress)")
+        if (-not $prueba) { $dl.Recipients.DeleteByDBID($r.ID) }
+      } else { $actuales += $r.RecipientAddress }
+    }
+    foreach ($d in $deseados) {
+      if ($actuales -notcontains $d) {
+        $cambios.Add("$dirLista con $d")
+        if (-not $prueba) { $r = $dl.Recipients.Add(); $r.RecipientAddress = $d; $r.Save() }
+      }
+    }
   }
 }
 

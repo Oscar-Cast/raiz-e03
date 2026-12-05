@@ -46,6 +46,14 @@
   no_log: true
   notify: Reiniciar hMailServer
 
+- name: Contraseñas de las cuentas locales (del vault)
+  ansible.builtin.set_fact:
+    correo_cuentas_resueltas: "{{ correo_cuentas_resueltas | default([]) + [{'usuario': item.usuario, 'password': lookup('vars', item.password_var)}] }}"
+  loop: "{{ correo_cuentas_locales }}"
+  loop_control:
+    label: "{{ item.usuario }}"
+  no_log: true
+
 - name: Configuración de hMailServer (servidor, TLS, puertos, rangos, dominio, DKIM, buzones)
   ansible.windows.win_powershell:
     parameters:
@@ -62,6 +70,8 @@
       AdNetbios: "{{ correo_ad_netbios }}"
       Buzones: "{{ correo_buzones }}"
       AliasJson: "{{ correo_alias | to_json }}"
+      CuentasJson: "{{ correo_cuentas_resueltas | default([]) | to_json }}"
+      ListasJson: "{{ correo_listas | to_json }}"
       RelayServidor: "{{ correo_relay_servidor }}"
       RelayPuerto: "{{ correo_relay_puerto }}"
       RelayUsuario: "{{ correo_relay_usuario }}"

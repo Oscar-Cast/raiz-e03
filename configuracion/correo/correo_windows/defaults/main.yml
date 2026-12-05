@@ -71,6 +71,14 @@ correo_ad_admin: Administrador   # Administrador del dominio en Windows es-ES
 correo_buzones:
   - turibe
 
+# Cuentas locales (no de AD) para servicios. La contraseña está en el vault, en la variable indicada.
+correo_cuentas_locales:
+  - { usuario: monitoreo, password_var: vault_correo_monitoreo_password }   # alertas de hq-xal-mon01 (#44)
+
+# Listas de distribución -> buzones. Solo aceptan correo autenticado (nadie de fuera escribe a ti@).
+correo_listas:
+  ti: [turibe]
+
 # Alias -> buzón. dmarc@ recibe los informes de la política DMARC.
 correo_alias:
   dmarc: turibe
