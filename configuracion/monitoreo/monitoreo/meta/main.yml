@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: monitoreo
+  author: Abdel (operador-abdel)
+  description: Prometheus, Alertmanager y blackbox en hq-xal-mon01; objetivos generados desde el inventario
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []

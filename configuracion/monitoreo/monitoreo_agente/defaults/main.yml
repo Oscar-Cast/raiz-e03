@@ -1,0 +1,11 @@
+---
+# Agente de métricas y firewall de los puertos del monitoreo (ver docs/adr/0008-monitoreo-prometheus.md).
+mon_servidor: "{{ groups['monitoreo'] | first }}"
+mon_puerto_node: 9100
+mon_puerto_prometheus: 9090
+
+# Quién puede abrir la interfaz web de Prometheus (9090) en el servidor de monitoreo:
+# las subredes de gestión de cada sitio, hq-xal-ctl01 y la tailnet del equipo (IPv4 e IPv6).
+mon_acceso_web: >-
+  {{ (sitios.values() | map(attribute='gestion') | list)
+     + [hostvars[groups['control'] | first].ip_ficha, '100.64.0.0/10', 'fd7a:115c:a1e0::/48'] }}
