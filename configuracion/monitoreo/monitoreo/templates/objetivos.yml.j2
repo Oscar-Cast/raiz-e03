@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# Generado desde el inventario de Ansible: no editar a mano.
+{% for h in item.hosts | sort %}
+{%   set hv = hostvars[h] %}
+- targets: ["{{ hv.ansible_host }}{{ (':' ~ item.puerto) if item.puerto else '' }}"]
+  labels:
+    host: "{{ h }}"
+    sitio: "{{ (hv.group_names | select('in', mon_grupos_sitio) | first | default('sin-sitio')) | replace('_', '-') }}"
+    unidad: "{{ hv.unidad | default('') }}"
+    dueno: "{{ hv.dueno | default('') }}"
+    so: "{{ 'windows' if h in groups['windows'] | default([]) else 'linux' }}"
+{% endfor %}

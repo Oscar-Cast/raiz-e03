@@ -64,6 +64,12 @@
   roles: []          # - portal
 
 # --- U1 · Monitoreo (Abdel) — va al final para registrar todo lo anterior
+- name: Agente de monitoreo (métricas de sistema)
+  hosts: linux
+  roles:
+    - monitoreo_agente
+
 - name: Monitoreo y alertas
   hosts: monitoreo
-  roles: []          # - monitoreo
+  roles:
+    - monitoreo

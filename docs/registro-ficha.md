@@ -46,3 +46,5 @@ mismo PR que lo introduce.
 | Grupo de seguridad de red | `raiz-e03-nube-nsg` (solo reglas por omisión) | Sin entrada desde internet; se administra por Tailscale |
 | Recursos de VM | `raiz-e03-nube-app01`, `raiz-e03-nube-db01` (hostname `nube-app01`, `nube-db01`) | Ficha 6.6 (nombres) y 6.2 (hosts) |
 | Tamaño de VM de nube | `Standard_B2ats_v2` | El único x86 económico disponible en la suscripción (ADR 0002) |
+| Monitoreo en hq-xal-mon01 | Prometheus `:9090`, Alertmanager `:9093`, blackbox `:9115`; agente `node_exporter` `:9100/tcp` en todos los Linux | U1, ver ADR 0008 y `docs/contratos/monitoreo.md` |
+| Correo de alertas | De `monitoreo@litoralcafe.mx` a `ti@litoralcafe.mx` por SMTP 25 | U1: las alertas llegan al área de TI (buzón a cargo de U3) |

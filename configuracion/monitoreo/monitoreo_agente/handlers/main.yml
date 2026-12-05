@@ -1,0 +1,5 @@
+---
+# Carga solo la tabla del monitoreo (el archivo la borra y la vuelve a crear de forma atómica).
+- name: Cargar reglas del monitoreo
+  ansible.builtin.command: nft -f /etc/nftables.d/raiz-monitoreo.nft
+  changed_when: true

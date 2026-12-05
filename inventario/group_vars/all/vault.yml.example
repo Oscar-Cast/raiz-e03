@@ -4,6 +4,15 @@
 vault_ldap_admin_password: <SECRETO>
 vault_ad_safemode_password: <SECRETO>
 vault_ad_admin_password: <SECRETO>
+vault_ad_password_inicial: <SECRETO>          # contraseña inicial de usuarios AD (cambio obligatorio al primer inicio)
+vault_win_ansible_password: <SECRETO>         # usuario ansible de las VMs Windows (ARRANQUE, Fase 2)
 vault_idp_admin_password: <SECRETO>
+vault_ldap_bind_idp_password: <SECRETO>          # cuenta de servicio cn=idp,ou=servicios (federación del IdP)
+vault_oidc_portal_trazabilidad_secret: <SECRETO> # secreto del cliente OIDC portal-trazabilidad
+vault_oidc_tienda_secret: <SECRETO>              # secreto del cliente OIDC tienda
+vault_oidc_monitoreo_secret: <SECRETO>           # secreto del cliente OIDC monitoreo
+vault_oidc_webmail_secret: <SECRETO>             # secreto del cliente OIDC webmail
 vault_correo_relay_password: <SECRETO>
+vault_correo_hmail_admin_password: <SECRETO>  # administración de hMailServer (ben-cor-mail01)
+vault_correo_dkim_privada: <SECRETO>          # llave privada DKIM, selector raiz2026 (PEM en bloque |)
 vault_db_password: <SECRETO>
