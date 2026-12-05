@@ -40,3 +40,5 @@ mismo PR que lo introduce.
 | Expiración de temporales en AD | `accountExpires` = 1 de marzo 00:00 de la temporada en curso | Implementa "expiran a fin de febrero" de la ficha |
 | Hipervisor de hq-xal-hv01 | Proxmox VE 9.3, consola web `https://hq-xal-hv01:8006`, almacenamiento `local` (plantillas) y `local-lvm` (discos) | U6, ver ADR 0005 |
 | Contenedor de prueba U6 | `hq-xal-srv01`, LXC vmid 100 en hq-xal-hv01, Debian 13, puente `vmbr0`: DHCP en `dev`, 10.10.1.15/16 fija en `lan` y `final` | Verificación del issue #29; nombre con la función `srv` de la ficha 6.2 |
+| Monitoreo en hq-xal-mon01 | Prometheus `:9090`, Alertmanager `:9093`, blackbox `:9115`; agente `node_exporter` `:9100/tcp` en todos los Linux | U1, ver ADR 0008 y `docs/contratos/monitoreo.md` |
+| Correo de alertas | De `monitoreo@litoralcafe.mx` a `ti@litoralcafe.mx` por SMTP 25 | U1: las alertas llegan al área de TI (buzón a cargo de U3) |
