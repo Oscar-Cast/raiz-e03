@@ -12,6 +12,7 @@ mismo PR que lo introduce.
 | hq-xal-ldap01 | 10.10.1.12 | HQ-XAL | U5 | Fátima |
 | hq-xal-idp01 | 10.10.1.13 | HQ-XAL | U5 | Fátima |
 | hq-xal-hv01 | 10.10.1.14 | HQ-XAL | U6 | Abdel |
+| hq-xal-srv01 | 10.10.1.15 (reservada; en `dev` usa DHCP) | HQ-XAL | U6 | Abdel |
 | ben-coa-srv01 | 10.10.17.10 | BEN-COA | heredado | Abdel |
 | ben-coa-mail01 | 10.10.17.11 | BEN-COA | U3 | Fátima |
 | ben-coa-nas01 | 10.10.17.12 | BEN-COA | U4 | Abdel |
@@ -39,3 +40,5 @@ mismo PR que lo introduce.
 | DNS del DC (ben-cor-dc01) | Escucha solo en 10.10.49.10; reenviador por omisión 10.0.2.3 (DNS de la NAT de VirtualBox) | Que la zona de AD no publique la IP del adaptador NAT y el DC conserve salida a internet |
 | Secretos nuevos en el vault | `vault_win_ansible_password` (usuario local `ansible` de las VMs Windows), `vault_ad_password_inicial` (contraseña inicial de usuarios de AD, cambio obligatorio), `vault_correo_hmail_admin_password` y `vault_correo_dkim_privada` (los usa el rol `correo_windows`, #10) | ARRANQUE.md pide guardar la contraseña de `ansible` en el vault; las demás las requieren los roles de AD y correo |
 | Expiración de temporales en AD | `accountExpires` = 1 de marzo 00:00 de la temporada en curso | Implementa "expiran a fin de febrero" de la ficha |
+| Hipervisor de hq-xal-hv01 | Proxmox VE 9.3, consola web `https://hq-xal-hv01:8006`, almacenamiento `local` (plantillas) y `local-lvm` (discos) | U6, ver ADR 0005 |
+| Contenedor de prueba U6 | `hq-xal-srv01`, LXC vmid 100 en hq-xal-hv01, Debian 13, puente `vmbr0`: DHCP en `dev`, 10.10.1.15/16 fija en `lan` y `final` | Verificación del issue #29; nombre con la función `srv` de la ficha 6.2 |
