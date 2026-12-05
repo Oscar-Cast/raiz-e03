@@ -2,6 +2,13 @@
 # Orden de construcción de RAÍZ. Cada dueño agrega su rol en el bloque que le toca
 # (descomenta la línea `roles:` cuando el rol exista).
 
+# --- U6 · Antes de la base común (contrato #41): un Proxmox recién instalado trae activos los
+# repositorios de pago y `apt update` de `comun` fallaría con 401. Este rol no usa apt.
+- name: Repositorios del hipervisor (sin suscripción)
+  hosts: hipervisor
+  roles:
+    - proxmox_repos
+
 - name: Base común Linux (todos)
   hosts: linux
   roles:
@@ -33,6 +40,12 @@
   roles:
     - nas_raid
 
+# --- U6 · Virtualización (Abdel)
+- name: Hipervisor tipo 1
+  hosts: hipervisor
+  roles:
+    - proxmox
+
 # --- U3 · Correo (Fátima)
 - name: Correo Linux
   hosts: correo_linux
@@ -52,6 +65,12 @@
   roles: []          # - portal
 
 # --- U1 · Monitoreo (Abdel) — va al final para registrar todo lo anterior
+- name: Agente de monitoreo (métricas de sistema)
+  hosts: linux
+  roles:
+    - monitoreo_agente
+
 - name: Monitoreo y alertas
   hosts: monitoreo
-  roles: []          # - monitoreo
+  roles:
+    - monitoreo
