@@ -1,0 +1,25 @@
+#cloud-config
+# Equivalente en la nube de scripts/preparar-vm-debian.sh (sin la parte de red ni tailscale up).
+hostname: ${nombre}
+fqdn: ${nombre}.int.litoralcafe.mx
+prefer_fqdn_over_hostname: false
+manage_etc_hosts: true
+timezone: America/Mexico_City
+
+package_update: true
+packages:
+  - sudo
+  - openssh-server
+  - python3
+  - curl
+  - ca-certificates
+
+runcmd:
+  # Llaves de GitHub para el usuario ansible (además de la llave de ctl01 que puso Azure)
+%{ for u in usuarios_github ~}
+  - [sh, -c, "curl -fsSL https://github.com/${u}.keys >> /home/ansible/.ssh/authorized_keys"]
+%{ endfor ~}
+  - [sh, -c, "sort -u -o /home/ansible/.ssh/authorized_keys /home/ansible/.ssh/authorized_keys && chown ansible:ansible /home/ansible/.ssh/authorized_keys && chmod 600 /home/ansible/.ssh/authorized_keys"]
+  # Tailscale se instala aquí; el login (tailscale up) lo hace unir-tailscale.sh sin authkey
+  - [sh, -c, "curl -fsSL https://tailscale.com/install.sh | sh"]
+  - [systemctl, enable, --now, ssh]
