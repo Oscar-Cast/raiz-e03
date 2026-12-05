@@ -33,7 +33,7 @@ mismo PR que lo introduce.
 | VMs Windows de BEN-COR (VirtualBox 7.2 sobre Hyper-V) | ben-cor-dc01: 4 vCPU, 2 GB RAM, disco dinámico 32 GB, Server Core · ben-cor-mail01: 4 vCPU, 3 GB RAM, disco dinámico 40 GB, con escritorio · SATA con caché de E/S del host activada | La laptop anfitriona tiene 16 GB de RAM y poco disco; con 2 vCPU el firmware EFI se cuelga en esta laptop, y sin caché de E/S la instalación se traba |
 | Nombres de adaptadores en VMs Windows | `Puente-ficha` (IP de la ficha /16) y `NAT-internet` (solo internet, no se registra en DNS) | Identificar sin ambigüedad qué NIC usa cada servicio |
 | LAN física de las laptops | 192.168.100.0/24; cada laptop tiene ruta `10.10.0.0/16` en enlace por su Wi-Fi y cada VM ruta `192.168.100.0/24` en enlace por `Puente-ficha` | Las laptops y sus VMs se alcanzan en modo `lan` sin IPs secundarias en el Wi-Fi |
-| Servidor de correo Windows | hMailServer 5.7.2 en ben-cor-mail01; puertos 25, 587 y 143 | Ver ADR 0003 |
+| Servidor de correo Windows | hMailServer 5.7.2 en ben-cor-mail01; 25 (STARTTLS opcional), 587 y 143 (STARTTLS obligatorio); POP3 apagado; firewall solo 10.10.0.0/16 y Tailscale | Ver ADR 0003 |
 | Políticas de correo de litoralcafe.mx | SPF `v=spf1 mx -all`; DMARC `p=quarantine`, informes a `dmarc@litoralcafe.mx`; DKIM RSA 2048 SHA-256 | Que el correo de la empresa no caiga en spam (U3) |
 | Grupos de planta en AD | `planta-coatepec`, `planta-huatusco`, `planta-cordoba` | Concreta `cn=planta-<sitio>` de la ficha para las tres plantas |
 | DN base de AD | `DC=ad,DC=litoralcafe,DC=mx` (OUs `personas/<sitio>`, `grupos`, `servicios` como en LDAP) | Misma estructura que el directorio LDAP para no duplicar criterios |
@@ -42,3 +42,5 @@ mismo PR que lo introduce.
 | Expiración de temporales en AD | `accountExpires` = 1 de marzo 00:00 de la temporada en curso | Implementa "expiran a fin de febrero" de la ficha |
 | Hipervisor de hq-xal-hv01 | Proxmox VE 9.3, consola web `https://hq-xal-hv01:8006`, almacenamiento `local` (plantillas) y `local-lvm` (discos) | U6, ver ADR 0005 |
 | Contenedor de prueba U6 | `hq-xal-srv01`, LXC vmid 100 en hq-xal-hv01, Debian 13, puente `vmbr0`: DHCP en `dev`, 10.10.1.15/16 fija en `lan` y `final` | Verificación del issue #29; nombre con la función `srv` de la ficha 6.2 |
+| Certificado TLS del correo Windows (laboratorio) | Autofirmado para `mail.litoralcafe.mx` (SAN ben-cor-mail01, su FQDN interno y 10.10.49.11), en `configuracion/correo/correo_windows/files/mail.litoralcafe.mx.crt`; llave `vault_correo_tls_clave` | Cifrar SMTP AUTH e IMAP |
+| Alias de correo | `dmarc@litoralcafe.mx` y `postmaster@litoralcafe.mx` → `turibe@` (provisional) | Destino de los informes DMARC (`rua`) |

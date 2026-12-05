@@ -1,16 +1,52 @@
 ---
-- name: Carpeta de la llave DKIM
+- name: Borrar la carpeta DKIM anterior (heredaba lectura para BUILTIN\Usuarios)
   ansible.windows.win_file:
     path: 'C:\ProgramData\hMailServer\dkim'
+    state: absent
+
+- name: Carpeta para las llaves privadas
+  ansible.windows.win_file:
+    path: "{{ correo_dir_secretos }}"
     state: directory
 
-- name: Llave privada DKIM (del vault)
-  ansible.windows.win_copy:
-    content: "{{ vault_correo_dkim_privada }}"
-    dest: "{{ correo_dkim_archivo }}"
-  no_log: true
+# Sin herencia: así no la lee BUILTIN\Usuarios. hMailServer 5.7 corre como NT SERVICE\hMailServer.
+- name: Quitar la herencia de permisos de la carpeta de llaves
+  ansible.windows.win_acl_inheritance:
+    path: "{{ correo_dir_secretos }}"
+    state: absent
+    reorganize: false
 
-- name: Servidor, dominio, DKIM, relay y buzones
+- name: Solo SYSTEM, Administradores y la cuenta del servicio en la carpeta de llaves
+  ansible.windows.win_acl:
+    path: "{{ correo_dir_secretos }}"
+    user: "{{ item.quien }}"
+    rights: "{{ item.derechos }}"
+    type: allow
+    inherit: ContainerInherit, ObjectInherit
+    propagation: None
+    state: present
+  loop:
+    - { quien: S-1-5-18, derechos: FullControl }                  # SYSTEM
+    - { quien: S-1-5-32-544, derechos: FullControl }              # BUILTIN\Administradores (nombre en es-ES)
+    - { quien: "{{ correo_cuenta_servicio }}", derechos: Read }   # el servicio solo lee las llaves
+  loop_control:
+    label: "{{ item.quien }}"
+  notify: Reiniciar hMailServer
+
+- name: Llaves privadas (del vault) y certificado TLS
+  ansible.windows.win_copy:
+    content: "{{ item.contenido }}"
+    dest: "{{ item.destino }}"
+  loop:
+    - { destino: "{{ correo_dkim_archivo }}", contenido: "{{ vault_correo_dkim_privada }}" }
+    - { destino: "{{ correo_tls_clave }}", contenido: "{{ vault_correo_tls_clave }}" }
+    - { destino: "{{ correo_tls_cert }}", contenido: "{{ lookup('file', 'mail.litoralcafe.mx.crt') }}" }
+  loop_control:
+    label: "{{ item.destino }}"
+  no_log: true
+  notify: Reiniciar hMailServer
+
+- name: Configuración de hMailServer (servidor, TLS, puertos, rangos, dominio, DKIM, buzones)
   ansible.windows.win_powershell:
     parameters:
       AdminPass: "{{ vault_correo_hmail_admin_password }}"
@@ -18,69 +54,24 @@
       NombreSmtp: "{{ correo_nombre_smtp }}"
       Selector: "{{ correo_dkim_selector }}"
       LlaveDkim: "{{ correo_dkim_archivo }}"
+      CertTls: "{{ correo_tls_cert }}"
+      ClaveTls: "{{ correo_tls_clave }}"
+      PuertosJson: "{{ correo_puertos | to_json }}"
+      RangosJson: "{{ correo_rangos | to_json }}"
       UsarAd: "{{ correo_unir_a_ad }}"
       AdNetbios: "{{ correo_ad_netbios }}"
       Buzones: "{{ correo_buzones }}"
+      AliasJson: "{{ correo_alias | to_json }}"
       RelayServidor: "{{ correo_relay_servidor }}"
       RelayPuerto: "{{ correo_relay_puerto }}"
       RelayUsuario: "{{ correo_relay_usuario }}"
       RelayPass: "{{ vault_correo_relay_password | default('') if correo_relay_servidor else '' }}"
-    script: |
-      param($AdminPass, $Dominio, $NombreSmtp, $Selector, $LlaveDkim, [bool]$UsarAd, $AdNetbios,
-            [string[]]$Buzones, $RelayServidor, [int]$RelayPuerto, $RelayUsuario, $RelayPass)
-      $ErrorActionPreference = 'Stop'
-      $Ansible.Changed = $false
-      $cambios = [System.Collections.Generic.List[string]]::new()
-      # Asigna solo si el valor es distinto (idempotencia)
-      function Set-Si($obj, [string]$prop, $valor) {
-        if ($obj.$prop -ne $valor) { $obj.$prop = $valor; $script:cambios.Add($prop); return $true }
-        return $false
-      }
+      RelayRotar: "{{ correo_relay_rotar }}"
+    script: "{{ lookup('file', 'configurar-hmailserver.ps1') }}"
+  no_log: true        # los parámetros llevan contraseñas
+  register: correo_conf
 
-      $app = New-Object -ComObject hMailServer.Application
-      if (-not $app.Authenticate('Administrator', $AdminPass)) { throw 'No pude autenticar en hMailServer' }
-
-      $s = $app.Settings
-      Set-Si $s HostName $NombreSmtp | Out-Null
-      Set-Si $s SMTPRelayer $RelayServidor | Out-Null
-      if ($RelayServidor) {
-        Set-Si $s SMTPRelayerPort $RelayPuerto | Out-Null
-        Set-Si $s SMTPRelayerRequiresAuthentication ([bool]$RelayUsuario) | Out-Null
-        Set-Si $s SMTPRelayerUsername $RelayUsuario | Out-Null
-        if ($RelayPass -and $cambios.Contains('SMTPRelayer')) { $s.SetSMTPRelayerPassword($RelayPass) }
-      }
-
-      $d = $null
-      try { $d = $app.Domains.ItemByName($Dominio) } catch { }
-      $nuevo = -not $d
-      if ($nuevo) { $d = $app.Domains.Add(); $d.Name = $Dominio; $cambios.Add("dominio $Dominio") }
-      $m = @(
-        (Set-Si $d Active $true),
-        (Set-Si $d DKIMSignEnabled $true),
-        (Set-Si $d DKIMSelector $Selector),
-        (Set-Si $d DKIMPrivateKeyFile $LlaveDkim),
-        (Set-Si $d DKIMHeaderCanonicalizationMethod 2),  # relaxed
-        (Set-Si $d DKIMBodyCanonicalizationMethod 2),    # relaxed
-        (Set-Si $d DKIMSigningAlgorithm 2)                # SHA-256
-      )
-      if ($UsarAd) { $m += (Set-Si $d ADDomainName $AdNetbios) }
-      if ($nuevo -or ($m -contains $true)) { $d.Save() }
-
-      foreach ($uid in $Buzones) {
-        $dir = "$uid@$Dominio"
-        $a = $null
-        try { $a = $d.Accounts.ItemByAddress($dir) } catch { }
-        $nueva = -not $a
-        if ($nueva) { $a = $d.Accounts.Add(); $a.Address = $dir; $cambios.Add("buzon $dir") }
-        $ma = @((Set-Si $a Active $true))
-        if ($UsarAd) {
-          $ma += (Set-Si $a IsAD $true)
-          $ma += (Set-Si $a ADDomain $AdNetbios)
-          $ma += (Set-Si $a ADUsername $uid)
-        }
-        if ($nueva -or ($ma -contains $true)) { $a.Save() }
-      }
-
-      if ($cambios.Count) { $Ansible.Changed = $true }
-      $cambios
-  no_log: true
+# La salida es la lista de cambios (sin secretos); se muestra aparte porque la tarea va con no_log
+- name: Cambios aplicados en hMailServer
+  ansible.builtin.debug:
+    msg: "{{ correo_conf.output | default([]) }}"

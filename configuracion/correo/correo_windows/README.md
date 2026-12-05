@@ -4,44 +4,55 @@ Correo de **`litoralcafe.mx`** con **hMailServer 5.7.2** (ver ADR 0003). Respond
 de U3: la factura a un cliente europeo llega a spam porque sale de un dominio personal.
 
 ## Qué hace
-1. Apunta el DNS del adaptador `Puente-ficha` al DC y une la VM a `ad.litoralcafe.mx`.
-2. Descarga el instalador oficial (verificado por SHA-256) y lo instala sin interfaz.
-3. Abre en el firewall SMTP (25), envío (587) e IMAP (143) para los perfiles dominio y privado.
-4. Configura por la API COM de hMailServer:
-   - nombre SMTP `mail.litoralcafe.mx`;
+1. Une la VM a `ad.litoralcafe.mx` (DNS del adaptador `Puente-ficha` al DC; Tailscale no toma el
+   DNS; SSH y ping en todos los perfiles de firewall).
+2. Descarga el instalador oficial (SHA-256 fijado) y lo instala sin interfaz y **sin `/LOG`**: el
+   log de Inno Setup guardaría la contraseña de administración. Si existe, lo borra.
+3. Firewall: 25, 587 y 143 solo desde `correo_redes_permitidas` (10.10.0.0/16 y Tailscale).
+4. Llaves privadas (DKIM y TLS, del vault) en `C:\ProgramData\hMailServer\privado`, **sin herencia
+   de permisos**: SYSTEM y Administradores con control total y `NT SERVICE\hMailServer` (la cuenta
+   del servicio) solo lectura. Nadie más las lee.
+5. Configura por la API COM (`files/configurar-hmailserver.ps1`, idempotente y respeta `--check`):
+   - nombre SMTP `mail.litoralcafe.mx`; **POP3 apagado** y su puerto borrado;
+   - **TLS** con el certificado de laboratorio `files/mail.litoralcafe.mx.crt` (llave en el vault):
+     25 con STARTTLS opcional (entre servidores), **587 y 143 con STARTTLS obligatorio**;
+   - **rangos de seguridad** declarados: nadie hace relay de externo a externo, autenticarse exige
+     TLS, y desde fuera de la red interna nadie envía como `@litoralcafe.mx` sin autenticarse;
    - dominio `litoralcafe.mx` con firma **DKIM** (selector `raiz2026`, RSA SHA-256, relaxed/relaxed);
    - buzones de `correo_buzones` **autenticados contra AD** (`LITORAL\<uid>`): si la cuenta se
      deshabilita en AD, el buzón deja de aceptar inicio de sesión;
-   - relay de salida opcional (`correo_relay_*`).
-5. Opcional (`correo_dns_en_dc: true`, solo laboratorio): crea la zona `litoralcafe.mx` en el DC
-   con A, MX, SPF, DKIM y DMARC.
+   - alias `dmarc@` (informes de DMARC) y `postmaster@`;
+   - relay de salida opcional (`correo_relay_*`; para enviar una contraseña rotada,
+     `correo_relay_rotar: true`).
+6. Opcional (`correo_dns_en_dc: true`, solo laboratorio): crea la zona `litoralcafe.mx` en el DC con
+   A, MX, SPF, DKIM y DMARC. **Ojo:** esa zona tapa `sso.`, `tienda.`, `trazabilidad.`, etc. para
+   quien use el DNS del DC; por eso viene apagada.
 
 ## Registros DNS públicos que hay que publicar
 | Nombre | Tipo | Valor |
 |---|---|---|
-| `litoralcafe.mx` | MX | `10 mail.litoralcafe.mx.` |
+| `litoralcafe.mx` | MX | Ver ADR 0003 (convivencia con el correo Linux, #25) |
 | `mail.litoralcafe.mx` | A | IP pública del servidor de correo |
-| `litoralcafe.mx` | TXT | `v=spf1 mx -all` |
+| `litoralcafe.mx` | TXT | SPF que autorice a los dos servidores (ADR 0003) |
 | `raiz2026._domainkey.litoralcafe.mx` | TXT | `v=DKIM1; k=rsa; p=<llave pública>` |
 | `_dmarc.litoralcafe.mx` | TXT | `v=DMARC1; p=quarantine; rua=mailto:dmarc@litoralcafe.mx` |
 
-La llave pública se obtiene de la privada del vault:
-`ansible-vault view ... | openssl rsa -pubout -outform DER | base64 -w0`.
+La llave pública sale de la privada del vault:
+`openssl rsa -pubout | grep -v '^-----' | tr -d '\n'`.
 
 ## Secretos (vault)
 | Variable | Uso |
 |---|---|
-| `vault_correo_hmail_admin_password` | Contraseña de administración de hMailServer |
+| `vault_correo_hmail_admin_password` | Administración de hMailServer |
 | `vault_correo_dkim_privada` | Llave privada RSA 2048 de DKIM (PEM) |
+| `vault_correo_tls_clave` | Llave privada del certificado TLS de laboratorio |
 | `vault_ad_admin_password` | Unir la VM al dominio |
 | `vault_correo_relay_password` | Solo si se usa relay |
-
-Generar la llave DKIM (una sola vez, en el nodo de control) y pegarla con `make vault-editar`:
-`openssl genrsa 2048`.
 
 ## Probar
 ```
 make lint
 make probar LIMITE=ben-cor-mail01   # dos veces; la segunda con changed=0
+openssl s_client -starttls smtp -connect ben-cor-mail01:587 -CAfile files/mail.litoralcafe.mx.crt
 ```
 Requiere que `active_directory` ya se haya aplicado en ben-cor-dc01.

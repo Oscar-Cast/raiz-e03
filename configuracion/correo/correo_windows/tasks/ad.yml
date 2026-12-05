@@ -3,13 +3,15 @@
   # Al promover o unir al dominio la red pasa al perfil Dominio; la regla de OpenSSH solo cubre Privado
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
       $Ansible.Changed = $false
       if ((Get-NetFirewallRule -Name OpenSSH-Server-In-TCP).Profile.ToString() -ne 'Any') {
-        Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Any
+        if (-not $Ansible.CheckMode) { Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Any }
         $Ansible.Changed = $true
       }
       foreach ($r in @(Get-NetFirewallRule -Name 'FPS-ICMP4-ERQ-In*' | Where-Object { $_.Enabled -ne 'True' })) {
-        Set-NetFirewallRule -Name $r.Name -Enabled True
+        if (-not $Ansible.CheckMode) { Set-NetFirewallRule -Name $r.Name -Enabled True }
         $Ansible.Changed = $true
       }
 
@@ -17,11 +19,13 @@
   # Con accept-dns, Tailscale crea una regla NRPT "." que manda todo a 100.100.100.100 y oculta el dominio de AD
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
       $Ansible.Changed = $false
       $ts = 'C:\Program Files\Tailscale\tailscale.exe'
       if (-not (Test-Path $ts)) { return }
       if ((& $ts debug prefs | ConvertFrom-Json).CorpDNS) {
-        & $ts set --accept-dns=false
+        if (-not $Ansible.CheckMode) { & $ts set --accept-dns=false }
         $Ansible.Changed = $true
       }
 

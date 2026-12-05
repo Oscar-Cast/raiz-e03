@@ -2,10 +2,10 @@
 # Solo laboratorio: el DC aloja la zona litoralcafe.mx para validar MX/SPF/DKIM/DMARC.
 - name: Llave pública DKIM (derivada de la privada en el nodo de control)
   ansible.builtin.command:
-    cmd: openssl rsa -pubout -outform DER
+    cmd: openssl rsa -pubout   # PEM (texto): el DER binario se corrompía al pasar por stdout
     stdin: "{{ vault_correo_dkim_privada }}"
   delegate_to: localhost
-  register: correo_dkim_der
+  register: correo_dkim_pem
   changed_when: false
   no_log: true
 
@@ -16,7 +16,7 @@
       IpMail: "{{ ip_ficha }}"
       NombreSmtp: "{{ correo_nombre_smtp }}"
       Spf: "{{ correo_spf }}"
-      Dkim: "v=DKIM1; k=rsa; p={{ correo_dkim_der.stdout | b64encode }}"
+      Dkim: "v=DKIM1; k=rsa; p={{ correo_dkim_pem.stdout_lines | reject('match', '^-----') | join('') }}"
       Selector: "{{ correo_dkim_selector }}"
       Dmarc: "{{ correo_dmarc }}"
     script: |
@@ -50,3 +50,6 @@
         }
       }
   delegate_to: ben-cor-dc01
+  vars:
+    # ansible_host del inventario se calcula con inventory_hostname (este host), no el delegado
+    ansible_host: "{{ hostvars['ben-cor-dc01'].ip_ficha if entorno in ['lan', 'final'] else 'ben-cor-dc01' ~ tailnet_sufijo }}"

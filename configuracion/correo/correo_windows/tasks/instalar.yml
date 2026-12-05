@@ -6,6 +6,7 @@
     checksum: "{{ correo_hmail_sha256 }}"
     checksum_algorithm: sha256
 
+# Sin /LOG: el log de Inno Setup guarda la línea de comandos, con la contraseña
 - name: Instalación desatendida
   ansible.windows.win_command:
     argv:
@@ -13,10 +14,14 @@
       - /VERYSILENT
       - /SUPPRESSMSGBOXES
       - /NORESTART
-      - /LOG=C:\Windows\Temp\hmailserver-setup.log
       - "/ADMINPASSWORD={{ vault_correo_hmail_admin_password }}"
     creates: '{{ correo_hmail_dir }}\Bin\hMailServer.exe'
   no_log: true
+
+- name: Ningún log de instalación con contraseñas
+  ansible.windows.win_file:
+    path: 'C:\Windows\Temp\hmailserver-setup.log'
+    state: absent
 
 - name: Servicio en automático y corriendo
   ansible.windows.win_service:
@@ -24,10 +29,11 @@
     start_mode: auto
     state: started
 
-- name: Firewall para los puertos de correo
+- name: Firewall para los puertos de correo (solo redes internas)
   community.windows.win_firewall_rule:
-    name: "RAIZ correo TCP {{ item }}"
-    localport: "{{ item }}"
+    name: "RAIZ correo TCP {{ item.puerto }}"
+    localport: "{{ item.puerto }}"
+    remoteip: "{{ correo_redes_permitidas | join(',') }}"
     protocol: tcp
     direction: in
     action: allow
@@ -35,3 +41,5 @@
     state: present
     enabled: true
   loop: "{{ correo_puertos }}"
+  loop_control:
+    label: "{{ item.puerto }}"
