@@ -33,7 +33,7 @@ puede cambiar en `inventario/hosts.yml`, variable `anfitrion`).
 5. **Idempotencia**: todo rol debe poder ejecutarse dos veces seguidas sin cambios en la segunda
    ejecución (`changed=0`). Verifícalo antes de abrir el PR.
 6. **Registrar lo nuevo**: si introduces un nombre, IP o dato que no está en la ficha, agrégalo a
-   `docs/registro-ficha.md` en el mismo PR.
+   `docs/registro-ficha/<tu-unidad>.md` en el mismo PR (índice y reglas en `docs/registro-ficha.md`).
 7. Antes de ejecutar comandos destructivos (borrar VMs, discos, `terraform destroy`, reformatear),
    explícale al humano qué vas a hacer y espera su confirmación.
 
