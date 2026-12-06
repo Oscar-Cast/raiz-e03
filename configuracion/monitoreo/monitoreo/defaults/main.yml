@@ -31,8 +31,18 @@ mon_servicios_web:
 mon_caido_tras: 2m           # tiempo sin responder antes de alertar
 mon_disco_libre_min: 0.15     # alerta si queda menos del 15 % libre
 
-# Alertas por correo (U3). El buzón lo crea el dueño del correo: ver docs/contratos/monitoreo.md
+# Alertas por correo (U3, contrato en docs/contratos/correo.md): se envían por el 587 del correo
+# Linux (ben-coa-mail01, MX de mail.litoralcafe.mx) con STARTTLS obligatorio y la cuenta de servicio
+# monitoreo@ del LDAP. ti@ es el grupo `ti` del directorio.
 mon_alertas_para: "ti@{{ dominio_publico }}"
 mon_alertas_de: "monitoreo@{{ dominio_publico }}"
-mon_smtp_servidor: "{{ hostvars['ben-cor-mail01'].ansible_host }}:25"
-mon_smtp_tls: false           # hMailServer aún no tiene certificado (ver revisión del PR #36)
+mon_smtp_host: ben-coa-mail01
+mon_smtp_servidor: "{{ hostvars[mon_smtp_host].ansible_host }}:587"
+mon_smtp_usuario: "{{ mon_alertas_de }}"
+mon_smtp_password: "{{ vault_correo_monitoreo_password }}"
+# Nombre que se valida en el certificado (está en su SAN, con cualquier dirección que se use para
+# llegar: IP de la ficha en lan/final o nombre de Tailscale en dev). El certificado es autofirmado:
+# el rol lo copia del servidor de correo y lo usa como CA; nunca se desactiva la verificación.
+mon_smtp_nombre_tls: "mail.{{ dominio_publico }}"
+mon_smtp_ca_origen: /etc/ssl/correo/mail.crt
+mon_smtp_ca: /etc/prometheus/correo-ca.crt

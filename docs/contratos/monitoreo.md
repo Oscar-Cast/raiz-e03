@@ -32,12 +32,12 @@ demás. Sin secretos.
 ## Lo que el monitoreo necesita de otros servicios
 | De quién | Qué | Estado |
 |---|---|---|
-| Correo (U3, Fátima) | Buzón o alias **`ti@litoralcafe.mx`** que acepte correo de `monitoreo@litoralcafe.mx` por SMTP 25 sin autenticación desde mon01 | Pendiente: contrato #44 decide el buzón y cuál servidor lo recibe |
+| Correo (U3, Fátima) | Cuenta de servicio **`monitoreo@litoralcafe.mx`** para enviar por el 587 con STARTTLS, y **`ti@litoralcafe.mx`** (grupo `ti` del LDAP) que reciba las alertas | Listo (#47, ver `docs/contratos/correo.md`) |
 | IdP (U5, Fátima) | Cliente OIDC `monitoreo` para el login de Grafana (`vault_oidc_monitoreo_secret`) | Pendiente (#24/#42) |
 
-Servidor de envío actual: `mon_smtp_servidor` = `ben-cor-mail01:25` (hMailServer). Si el #44
-decide que las alertas las recibe `ben-coa-mail01`, se cambia en las variables del rol. TLS se
-activa (`mon_smtp_tls: true`) cuando el servidor elegido tenga certificado.
+Servidor de envío: `mail.litoralcafe.mx:587` (ben-coa-mail01; en `dev` se llega por Tailscale) con
+STARTTLS obligatorio y la cuenta `monitoreo@` (`vault_correo_monitoreo_password`). El certificado
+del correo se valida con el nombre `mail.litoralcafe.mx`.
 
 ## Dónde ver el estado
 - Prometheus: `http://hq-xal-mon01:9090` (consultas, *Status → Targets* y la pestaña *Alerts*).

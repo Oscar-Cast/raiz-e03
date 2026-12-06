@@ -3,7 +3,10 @@ global:
   smtp_smarthost: "{{ mon_smtp_servidor }}"
   smtp_from: "{{ mon_alertas_de }}"
   smtp_hello: "{{ inventory_hostname }}.{{ dominio_interno }}"
-  smtp_require_tls: {{ mon_smtp_tls | bool | lower }}
+  # STARTTLS obligatorio: el 587 no ofrece AUTH sin TLS
+  smtp_require_tls: true
+  smtp_auth_username: {{ mon_smtp_usuario | to_json }}
+  smtp_auth_password: {{ mon_smtp_password | to_json }}
 
 route:
   receiver: correo-ti
@@ -21,4 +24,7 @@ receivers:
     email_configs:
       - to: "{{ mon_alertas_para }}"
         send_resolved: true
+        tls_config:
+          ca_file: {{ mon_smtp_ca }}
+          server_name: {{ mon_smtp_nombre_tls }}
   - name: nulo

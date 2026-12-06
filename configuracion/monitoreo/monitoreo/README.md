@@ -27,8 +27,11 @@ se entera de las fallas cuando alguien se queja). Decisión en
    | `MonitoreoDegradado` | Prometheus, Alertmanager o blackbox no responden por 2 min | crítica |
    | `SinSondeos` | no hay resultados de ping por 5 min (el monitoreo está ciego) | crítica |
    | `Watchdog` | siempre activa; prueba que la cadena funciona (no manda correo) | ninguna |
-5. **Alertmanager** manda las alertas (y su resolución) a `ti@litoralcafe.mx` por SMTP
-   (validado con `amtool check-config`).
+5. **Alertmanager** manda las alertas (y su resolución) a `ti@litoralcafe.mx` por el **587 de
+   ben-coa-mail01** (`mail.litoralcafe.mx`) con **STARTTLS obligatorio** y la cuenta de servicio
+   `monitoreo@litoralcafe.mx` del LDAP (validado con `amtool check-config`). El certificado del
+   correo es autofirmado: el rol lo copia del servidor (`/etc/prometheus/correo-ca.crt`) y lo usa
+   como CA, validando el nombre `mail.litoralcafe.mx`; nunca se desactiva la verificación.
 
 El rol `monitoreo_agente` instala y activa `prometheus-node-exporter`; en `site.yml` corre para el
 grupo `linux`, antes del play de monitoreo. También pone el **firewall de los puertos del
@@ -51,10 +54,13 @@ recarga su propia tabla con `nft -f`.
 | `mon_servicios_web` | portal-trazabilidad en `http://nube-app01/salud` |
 | `mon_caido_tras` / `mon_disco_libre_min` | `2m` / `0.15` |
 | `mon_alertas_para` / `mon_alertas_de` | `ti@litoralcafe.mx` / `monitoreo@litoralcafe.mx` |
-| `mon_smtp_servidor` / `mon_smtp_tls` | `ben-cor-mail01:25` / `false` |
+| `mon_smtp_host` / `mon_smtp_servidor` | `ben-coa-mail01` / `<su ansible_host>:587` |
+| `mon_smtp_usuario` / `mon_smtp_nombre_tls` | `monitoreo@litoralcafe.mx` / `mail.litoralcafe.mx` |
 
 ## Secretos
-Ninguno por ahora. El login OIDC de Grafana usará `vault_oidc_monitoreo_secret` (#24).
+- `vault_correo_monitoreo_password`: contraseña de `monitoreo@` para el 587. Queda en
+  `/etc/prometheus/alertmanager.yml` (0640 root:prometheus) y la plantilla no se muestra con `--diff`.
+- El login OIDC usará `vault_oidc_monitoreo_secret` (#24).
 
 ## Probar
 ```

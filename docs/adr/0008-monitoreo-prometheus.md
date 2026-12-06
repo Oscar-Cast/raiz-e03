@@ -54,8 +54,8 @@ laptops unidas por Tailscale.
 - **Limitaciones**: Windows y nube solo tienen sondeos sin agente hasta que se instale
   `windows_exporter` y se aplique `monitoreo_agente` en la nube. La interfaz de Prometheus
   (9090) no tiene login: la limita el firewall de mon01 (gestión, ctl01 y tailnet), en `lan` y
-  en `dev`. Alertmanager solo se ve con un túnel SSH. El correo sale sin TLS mientras el servidor
-  de correo no tenga certificado. Si cae el propio Alertmanager nadie avisa por correo: falta un
+  en `dev`. Alertmanager solo se ve con un túnel SSH. El correo sale por el 587 de ben-coa-mail01
+  con STARTTLS obligatorio y la cuenta `monitoreo@` (#27, #47). Si cae el propio Alertmanager nadie avisa por correo: falta un
   "dead man's switch" externo que reciba el `Watchdog`. Versiones sin fijar (`state: present`):
   aceptable con Debian stable, que solo publica correcciones.
 - **Pendiente**: Grafana con OIDC (cliente `monitoreo`, #24), `windows_exporter`, y en `lan`
