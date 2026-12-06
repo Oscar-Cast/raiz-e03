@@ -7,3 +7,4 @@ collections:
   - name: community.postgresql
   - name: community.windows
   - name: microsoft.ad
+  - name: middleware_automation.keycloak   # módulos keycloak_* (antes en community.general)
