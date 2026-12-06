@@ -32,7 +32,8 @@
 
 - name: Proveedor de identidad (OIDC + MFA)
   hosts: idp
-  roles: []          # - idp
+  roles:
+    - idp
 
 # --- U4 · Almacenamiento (Abdel)
 - name: NAS con RAID

@@ -1,0 +1,39 @@
+---
+# Un escalón de la prueba del NAS (lo incluye pruebas/carga-nas.yml con `usuarios`).
+# No corre si un escalón anterior ya activó el corte de seguridad.
+- name: Escalón de usuarios simultáneos {{ usuarios }}
+  when: not carga_cortada
+  block:
+    - name: Leer y escribir a la vez, usuarios {{ usuarios }}
+      ansible.builtin.command:
+        argv:
+          - fio
+          - --name=usuario
+          - "--directory={{ carga_directorio }}"
+          - --rw=randrw
+          - --rwmixread=70
+          - --bs=64k
+          - "--size={{ carga_tamano_mb }}m"
+          - "--numjobs={{ usuarios }}"
+          - --time_based
+          - "--runtime={{ carga_duracion }}"
+          - --ioengine=psync
+          - --direct=1
+          - --group_reporting
+          - --output-format=json
+      register: fio
+      changed_when: false
+
+    - name: Guardar el resultado y revisar el corte de seguridad
+      vars:
+        job: "{{ (fio.stdout | from_json).jobs[0] }}"
+        # Peor p95 entre lecturas y escrituras (las claves de fio llevan punto: "95.000000")
+        p95_ms: >-
+          {%- set ps = [] -%}
+          {%- for lado in [job.read, job.write] if lado.total_ios > 0 -%}
+          {%- set _ = ps.append(lado.clat_ns.percentile['95.000000']) -%}
+          {%- endfor -%}
+          {{ (ps | max) / 1000000 if ps else 0 }}
+      ansible.builtin.set_fact:
+        carga_fio: "{{ carga_fio + [{'usuarios': usuarios, 'salida': fio.stdout}] }}"
+        carga_cortada: "{{ job.error != 0 or (p95_ms | float) > (carga_umbral_p95_ms | float) * (carga_corte_factor | float) }}"
