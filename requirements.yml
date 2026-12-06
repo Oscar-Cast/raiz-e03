@@ -2,6 +2,9 @@
 collections:
   - name: ansible.posix
   - name: ansible.windows
+  - name: community.docker
   - name: community.general
+  - name: community.postgresql
   - name: community.windows
   - name: microsoft.ad
+  - name: middleware_automation.keycloak   # módulos keycloak_* (antes en community.general)

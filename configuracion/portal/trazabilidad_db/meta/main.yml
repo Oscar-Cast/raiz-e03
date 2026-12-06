@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: trazabilidad_db
+  author: orquestador
+  description: PostgreSQL de Debian 13 para el portal de trazabilidad y la tienda (U7, nube-db01)
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []

@@ -1,0 +1,48 @@
+---
+# Verificaciones funcionales de los servicios (U2 para U8, issue #28): después de una
+# reconstrucción (`make aplicar` desde cero) demuestran que cada servicio funciona, no solo que
+# Ansible terminó sin errores. Cada una se puede correr sola (pruebas/verificaciones/<servicio>.yml).
+#
+#   ansible-playbook pruebas/verificar.yml -e entorno=dev --vault-password-file .vault_pass
+#
+# Corre todas aunque alguna falle y al final resume las fallas (la corrida termina en error si hubo).
+# Se agregan las de correo, LDAP e IdP cuando esos servicios entren a main.
+- name: Monitoreo (U1)
+  ansible.builtin.import_playbook: verificaciones/monitoreo.yml
+  vars:
+    verificar_todo: true
+
+- name: NAS (U4)
+  ansible.builtin.import_playbook: verificaciones/nas.yml
+  vars:
+    verificar_todo: true
+
+- name: Hipervisor y contenedor de prueba (U6)
+  ansible.builtin.import_playbook: hv-contenedor.yml
+  vars:
+    verificar_todo: true
+
+- name: Active Directory (U5)
+  ansible.builtin.import_playbook: verificaciones/ad.yml
+  vars:
+    verificar_todo: true
+
+- name: Portal de trazabilidad y tienda (U7)
+  ansible.builtin.import_playbook: verificaciones/portal.yml
+  vars:
+    verificar_todo: true
+
+- name: Resumen de las verificaciones
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    fallas: >-
+      {{ (groups['all'] + ['localhost']) | map('extract', hostvars)
+         | selectattr('verificacion_fallas', 'defined') | map(attribute='verificacion_fallas') | flatten }}
+  tasks:
+    - name: Todas las verificaciones pasaron
+      ansible.builtin.assert:
+        that: fallas | length == 0
+        fail_msg: "Fallaron {{ fallas | length }}: {{ fallas }}"
+        success_msg: "OK: monitoreo, NAS, hipervisor, AD y portal funcionan"

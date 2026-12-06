@@ -1,0 +1,90 @@
+{
+  "servicio": "ad",
+  "objetivo": "ben-cor-dc01 (ben-cor-dc01:389)",
+  "operacion": "búsqueda LDAP anónima del rootDSE (defaultNamingContext)",
+  "origen": "Loki",
+  "entorno": "dev",
+  "fecha": "2026-12-05T22:13:15-06:00",
+  "umbral_p95_ms": 500.0,
+  "max_errores_pct": 1.0,
+  "pausa_humana_s": 0,
+  "escalones": [
+    {
+      "usuarios": 1,
+      "duracion_s": 20.1,
+      "operaciones": 143,
+      "errores": 0,
+      "por_seg": 7.1,
+      "p50_ms": 108.3,
+      "p95_ms": 205.5,
+      "p99_ms": 227.8,
+      "cpu_generador": 0.0
+    },
+    {
+      "usuarios": 5,
+      "duracion_s": 20.1,
+      "operaciones": 962,
+      "errores": 0,
+      "por_seg": 47.9,
+      "p50_ms": 98.4,
+      "p95_ms": 138.9,
+      "p99_ms": 204.2,
+      "cpu_generador": 0.01
+    },
+    {
+      "usuarios": 10,
+      "duracion_s": 20.0,
+      "operaciones": 1972,
+      "errores": 0,
+      "por_seg": 98.5,
+      "p50_ms": 97.8,
+      "p95_ms": 107.8,
+      "p99_ms": 201.5,
+      "cpu_generador": 0.02
+    },
+    {
+      "usuarios": 25,
+      "duracion_s": 20.1,
+      "operaciones": 4977,
+      "errores": 0,
+      "por_seg": 247.6,
+      "p50_ms": 97.7,
+      "p95_ms": 109.4,
+      "p99_ms": 196.4,
+      "cpu_generador": 0.05
+    },
+    {
+      "usuarios": 50,
+      "duracion_s": 20.1,
+      "operaciones": 9702,
+      "errores": 0,
+      "por_seg": 483.1,
+      "p50_ms": 99.7,
+      "p95_ms": 118.0,
+      "p99_ms": 130.1,
+      "cpu_generador": 0.12
+    },
+    {
+      "usuarios": 100,
+      "duracion_s": 20.1,
+      "operaciones": 14251,
+      "errores": 0,
+      "por_seg": 707.3,
+      "p50_ms": 135.4,
+      "p95_ms": 177.3,
+      "p99_ms": 199.1,
+      "cpu_generador": 0.29
+    },
+    {
+      "usuarios": 200,
+      "duracion_s": 20.3,
+      "operaciones": 14826,
+      "errores": 0,
+      "por_seg": 731.3,
+      "p50_ms": 251.1,
+      "p95_ms": 339.3,
+      "p99_ms": 597.9,
+      "cpu_generador": 0.31
+    }
+  ]
+}
