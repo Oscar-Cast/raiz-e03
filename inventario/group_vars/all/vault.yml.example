@@ -7,6 +7,7 @@ vault_ad_admin_password: <SECRETO>
 vault_ad_password_inicial: <SECRETO>          # contraseña inicial de usuarios AD (cambio obligatorio al primer inicio)
 vault_win_ansible_password: <SECRETO>         # usuario ansible de las VMs Windows (ARRANQUE, Fase 2)
 vault_idp_admin_password: <SECRETO>
+vault_idp_ansible_client_secret: <SECRETO>      # cliente de servicio raiz-ansible del realm master (API de Keycloak, #42)
 vault_ldap_bind_idp_password: <SECRETO>          # cuenta de servicio cn=idp,ou=servicios (federación del IdP)
 vault_ldap_bind_correo_password: <SECRETO>       # cuenta de servicio cn=correo,ou=servicios (correo Linux, #47)
 vault_oidc_portal_trazabilidad_secret: <SECRETO> # secreto del cliente OIDC portal-trazabilidad
