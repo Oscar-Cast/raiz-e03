@@ -43,10 +43,36 @@ hq-xal-idp01). El usuario `admin` configura su OTP en el primer inicio de sesió
 | `idp_redes_admin` | 127.0.0.1, 10.10.0.0/16, 100.64.0.0/10 |
 | `idp_grupo_mfa` / `idp_rol_admin` | `ti` / `admin` |
 
+
+## Plan B: el cliente de servicio `raiz-ansible` no funciona
+Si el rol falla con "El cliente de servicio raiz-ansible no puede usar la API de administración"
+(secreto rotado a mano, cliente borrado o sin el scope `kc-admin-api`), se crea un cliente de rescate
+temporal y el rol repara `raiz-ansible` con él. El admin humano no sirve para esto: tiene OTP
+obligatorio y `admin-cli` no acepta contraseña directa.
+
+En hq-xal-idp01 (Keycloak se detiene un minuto: la base H2 no admite dos procesos):
+```
+sudo systemctl stop keycloak
+read -rs KC_RESCATE_SECRETO && export KC_RESCATE_SECRETO     # inventar uno largo; no se guarda
+sudo -E podman run --rm --env-file /etc/keycloak/keycloak.env -e KC_RESCATE_SECRETO \
+  -v /opt/keycloak/data:/opt/keycloak/data:Z -v /opt/keycloak/certs:/opt/keycloak/conf/certs:ro,Z \
+  quay.io/keycloak/keycloak:26.8.2 bootstrap-admin service \
+  --client-id raiz-rescate --client-secret:env KC_RESCATE_SECRETO --no-prompt
+sudo systemctl start keycloak
+```
+Desde el nodo de control (el secreto en un archivo temporal, no en la línea de comandos):
+```
+umask 077; printf 'idp_rescate_secreto: "%s"\n' '<SECRETO>' > /dev/shm/rescate.yml
+ansible-playbook -i inventario/hosts.yml -e entorno=<ENTORNO> --vault-password-file .vault_pass \
+  configuracion/site.yml --limit hq-xal-idp01 -e @/dev/shm/rescate.yml
+rm -f /dev/shm/rescate.yml
+```
+El rol vuelve a dar a `raiz-ansible` el secreto del vault, el rol `admin` y el scope `kc-admin-api`,
+y **borra `raiz-rescate`**. La siguiente corrida normal ya no lo necesita.
 ## Secretos (vault)
 | Variable | Uso |
 |---|---|
-| `vault_idp_admin_password` | Admin humano del realm master (solo bootstrap) |
+| `vault_idp_admin_password` | Admin humano del realm master (solo bootstrap; luego `KC_BOOTSTRAP_*` se quita del entorno) |
 | `vault_idp_ansible_client_secret` | Cliente de servicio de Ansible |
 | `vault_ldap_bind_idp_password` | Cuenta `cn=idp,ou=servicios` del LDAP |
 | `vault_oidc_<cliente>_secret` | Secreto de cada cliente OIDC |

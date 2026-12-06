@@ -16,6 +16,9 @@ idp_redes_admin:
 
 # Ansible administra Keycloak con un cliente de servicio (client credentials), no con el admin humano
 idp_cliente_ansible: raiz-ansible                # secreto: vault_idp_ansible_client_secret
+# Plan B si el cliente de servicio se rompe: cliente temporal creado con kc.sh bootstrap-admin service.
+# Su secreto se pasa solo en esa corrida (-e idp_rescate_secreto=...) y el rol lo borra al terminar.
+idp_rescate_cliente: raiz-rescate
 
 # Respaldo diario de /opt/keycloak/data (H2: guarda los OTP enrolados y las sesiones)
 idp_respaldo_hora: "03:30"

@@ -1,7 +1,8 @@
 ---
 # Ansible entra con un cliente de servicio (client credentials). En una instalación nueva lo crea
-# el bootstrap de Keycloak (KC_BOOTSTRAP_ADMIN_CLIENT_*). En una que ya existía sin él, se crea (o se
-# repara) una sola vez con el admin humano; después el rol ya no usa la contraseña del admin.
+# el bootstrap de Keycloak (KC_BOOTSTRAP_ADMIN_CLIENT_*). Si falta o está roto, se repara con un
+# cliente de rescate creado a mano con "kc.sh bootstrap-admin service" (plan B del README), que se
+# borra al terminar. No se usa el admin humano: tiene OTP y admin-cli no acepta contraseña directa.
 # Keycloak 26.8 exige el scope kc-admin-api para usar la API de administración: sin él, 401.
 - name: Token del cliente de servicio de Ansible
   ansible.builtin.uri:
@@ -27,28 +28,36 @@
   register: idp_api_ansible
   when: idp_token_ansible.status == 200
 
-- name: Crear o reparar el cliente de servicio (con el admin humano, solo si hace falta)
+- name: Crear o reparar el cliente de servicio (con el cliente de rescate, solo si hace falta)
   when: idp_token_ansible.status != 200 or idp_api_ansible.status != 200
   block:
-    - name: Token del admin humano (una sola vez)
+    - name: Sin cliente de rescate no se puede reparar
+      ansible.builtin.fail:
+        msg: >-
+          El cliente de servicio {{ idp_cliente_ansible }} no puede usar la API de administración
+          (token: {{ idp_token_ansible.status }}, API: {{ idp_api_ansible.status | default('sin token') }}). Crea el cliente de rescate {{ idp_rescate_cliente }}
+          con "kc.sh bootstrap-admin service" y vuelve a correr con -e idp_rescate_secreto=...
+          (plan B en configuracion/directorio/idp/README.md).
+      when: idp_rescate_secreto is not defined
+
+    - name: Token del cliente de rescate
       ansible.builtin.uri:
         url: "{{ idp_url_local }}/realms/master/protocol/openid-connect/token"
         method: POST
         body_format: form-urlencoded
         body:
-          grant_type: password
-          client_id: admin-cli
-          username: "{{ idp_admin_usuario }}"
-          password: "{{ vault_idp_admin_password }}"
+          grant_type: client_credentials
+          client_id: "{{ idp_rescate_cliente }}"
+          client_secret: "{{ idp_rescate_secreto }}"
         validate_certs: false
-      register: idp_token_admin
+      register: idp_token_rescate
       no_log: true
 
     - name: ¿Existe ya el cliente de servicio?
       ansible.builtin.uri:
         url: "{{ idp_url_local }}/admin/realms/master/clients?clientId={{ idp_cliente_ansible }}"
         headers:
-          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+          Authorization: "Bearer {{ idp_token_rescate.json.access_token }}"
         validate_certs: false
       register: idp_cliente_existe
 
@@ -57,7 +66,7 @@
         url: "{{ idp_url_local }}/admin/realms/master/clients"
         method: POST
         headers:
-          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+          Authorization: "Bearer {{ idp_token_rescate.json.access_token }}"
         body_format: json
         body:
           clientId: "{{ idp_cliente_ansible }}"
@@ -77,7 +86,7 @@
       ansible.builtin.uri:
         url: "{{ idp_url_local }}/admin/realms/master/{{ item }}"
         headers:
-          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+          Authorization: "Bearer {{ idp_token_rescate.json.access_token }}"
         validate_certs: false
       loop:
         - "clients?clientId={{ idp_cliente_ansible }}"
@@ -90,7 +99,7 @@
         url: "{{ idp_url_local }}/admin/realms/master/clients/{{ idp_cid }}/default-client-scopes/{{ idp_scope_admin }}"
         method: PUT
         headers:
-          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+          Authorization: "Bearer {{ idp_token_rescate.json.access_token }}"
         validate_certs: false
         status_code: [204]
       vars:
@@ -102,7 +111,7 @@
       ansible.builtin.uri:
         url: "{{ idp_url_local }}/admin/realms/master/clients/{{ idp_datos_ansible.results[0].json[0].id }}/service-account-user"
         headers:
-          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+          Authorization: "Bearer {{ idp_token_rescate.json.access_token }}"
         validate_certs: false
       register: idp_sa_ansible
 
@@ -111,9 +120,28 @@
         url: "{{ idp_url_local }}/admin/realms/master/users/{{ idp_sa_ansible.json.id }}/role-mappings/realm"
         method: POST
         headers:
-          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+          Authorization: "Bearer {{ idp_token_rescate.json.access_token }}"
         body_format: json
         body: ["{{ idp_datos_ansible.results[1].json }}"]
         validate_certs: false
         status_code: [204]
+      changed_when: true
+
+    - name: Id del cliente de rescate
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/admin/realms/master/clients?clientId={{ idp_rescate_cliente }}"
+        headers:
+          Authorization: "Bearer {{ idp_token_rescate.json.access_token }}"
+        validate_certs: false
+      register: idp_rescate_datos
+
+    - name: Borrar el cliente de rescate (ya no hace falta)
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/admin/realms/master/clients/{{ idp_rescate_datos.json[0].id }}"
+        method: DELETE
+        headers:
+          Authorization: "Bearer {{ idp_token_rescate.json.access_token }}"
+        validate_certs: false
+        status_code: [204]
+      when: idp_rescate_datos.json | length > 0
       changed_when: true

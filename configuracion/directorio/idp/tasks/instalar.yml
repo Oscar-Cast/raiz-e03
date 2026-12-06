@@ -62,17 +62,25 @@
     state: directory
     mode: "0750"
 
-# Las variables KC_BOOTSTRAP_* solo actúan con la base vacía (instalación nueva):
-# crean el admin humano y el cliente de servicio de Ansible.
+# Las variables KC_BOOTSTRAP_* solo actúan con la base vacía (instalación nueva): crean el admin
+# humano y el cliente de servicio de Ansible. Con la base ya creada no se escriben (y tras el primer
+# arranque se quitan), para que el archivo no guarde contraseñas que ya no sirven.
+- name: ¿Ya existe la base de Keycloak?
+  ansible.builtin.stat:
+    path: "{{ idp_dir }}/data/h2/keycloakdb.mv.db"
+  register: idp_base
+
 - name: Variables de entorno de Keycloak
   ansible.builtin.copy:
     dest: /etc/keycloak/keycloak.env
     mode: "0600"
     content: |
+      {% if not idp_base.stat.exists %}
       KC_BOOTSTRAP_ADMIN_USERNAME={{ idp_admin_usuario }}
       KC_BOOTSTRAP_ADMIN_PASSWORD={{ vault_idp_admin_password }}
       KC_BOOTSTRAP_ADMIN_CLIENT_ID={{ idp_cliente_ansible }}
       KC_BOOTSTRAP_ADMIN_CLIENT_SECRET={{ vault_idp_ansible_client_secret }}
+      {% endif %}
       KC_DB=dev-file
       KC_CACHE=local
       KC_HOSTNAME={{ idp_url_publica }}
@@ -160,7 +168,7 @@
           ssl_certificate_key {{ idp_dir }}/certs/tls.key;
 
           proxy_set_header Host              $host;
-          proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-For   $remote_addr;   # no $proxy_add_x_forwarded_for: el cliente podría falsear su IP
           proxy_set_header X-Forwarded-Proto https;
           proxy_set_header X-Forwarded-Host  $host;
           proxy_set_header X-Forwarded-Port  443;
@@ -200,6 +208,14 @@
     state: started
     enabled: true
 
+- name: Carpeta de respaldos solo para root (contienen semillas OTP y secretos)
+  ansible.builtin.file:
+    path: /var/backups/keycloak
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
 - name: Respaldo diario de los datos de Keycloak
   ansible.builtin.copy:
     dest: "{{ item.dest }}"
@@ -211,11 +227,15 @@
       content: |
         #!/bin/sh
         # Para Keycloak unos segundos: la base H2 (dev-file) no se copia en caliente.
-        set -e
-        mkdir -p /var/backups/keycloak
+        # Los respaldos llevan semillas OTP y secretos: solo root (umask 077, carpeta 0700).
+        # Si tar falla, Keycloak se vuelve a levantar igual y el servicio queda en "failed".
+        set -eu
+        umask 077
+        mkdir -p -m 0700 /var/backups/keycloak
         systemctl stop keycloak
-        tar -czf /var/backups/keycloak/keycloak-$(date +%F).tgz -C {{ idp_dir }} data || true
-        systemctl start keycloak
+        trap 'systemctl start keycloak' EXIT
+        tar -czf /var/backups/keycloak/keycloak-$(date +%F).tgz -C {{ idp_dir }} data
+        chmod 0600 /var/backups/keycloak/keycloak-*.tgz   # también los de antes (tar conserva el modo al reescribir)
         find /var/backups/keycloak -name 'keycloak-*.tgz' -mtime +{{ idp_respaldo_dias }} -delete
     - dest: /etc/systemd/system/respaldar-keycloak.service
       mode: "0644"
@@ -259,3 +279,13 @@
   until: idp_salud.status == 200
   retries: 40
   delay: 10
+
+# Tras el primer arranque la base ya existe y KC_BOOTSTRAP_* no se vuelve a usar: se quita del archivo
+# (el contenedor en marcha conserva sus variables, no hace falta reiniciar).
+- name: Quitar KC_BOOTSTRAP_* del entorno tras el primer arranque
+  ansible.builtin.lineinfile:
+    path: /etc/keycloak/keycloak.env
+    regexp: "^KC_BOOTSTRAP_"
+    state: absent
+  when: not idp_base.stat.exists
+  no_log: true
