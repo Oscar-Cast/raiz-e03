@@ -6,12 +6,16 @@
 - /tienda                catálogo con existencias
 - /salud                 estado de la app y de la base de datos (para monitoreo)
 
-La conexión sale de DATABASE_URL. El login OIDC (realm litoralcafe, clientes `tienda` y
+La conexión sale de DATABASE_URL. Las peticiones toman conexiones de un pool (psycopg_pool) en vez
+de abrir una conexión TLS nueva a nube-db01 cada vez: en la prueba de carga de U2 (#48), abrirlas
+costaba en db01 casi tanta CPU como la app. Tamaño con DB_POOL_MIN / DB_POOL_MAX.
+
+El login OIDC (realm litoralcafe, clientes `tienda` y
 `portal-trazabilidad`) se agrega cuando exista el IdP (issue #24).
 """
 import os
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 import psycopg
@@ -19,8 +23,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 
 DATABASE_URL = os.environ["DATABASE_URL"]
+DB_POOL_MIN = int(os.environ.get("DB_POOL_MIN", "2"))
+DB_POOL_MAX = int(os.environ.get("DB_POOL_MAX", "10"))
 plantillas = Jinja2Templates(directory=str(Path(__file__).parent / "plantillas"))
 
 ESQUEMA = """
@@ -79,15 +86,35 @@ PRODUCTOS = [
 ]
 
 
+OPCIONES_CONEXION = {"row_factory": dict_row, "connect_timeout": 5}
+
+# Se abre en el arranque (ciclo_de_vida), después de preparar la base. `check` descarta al
+# prestarla una conexión que se cayó (p. ej. si PostgreSQL se reinició), así no hay que
+# reiniciar el contenedor. Si todas están ocupadas, una petición espera hasta 5 s.
+pool = ConnectionPool(
+    DATABASE_URL,
+    min_size=DB_POOL_MIN,
+    max_size=DB_POOL_MAX,
+    kwargs=OPCIONES_CONEXION,
+    check=ConnectionPool.check_connection,
+    timeout=5,
+    open=False,
+    name="portal",
+)
+
+
+@contextmanager
 def conectar():
-    return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=5)
+    """Conexión prestada del pool; al salir se confirma la transacción y se devuelve al pool."""
+    with pool.connection() as c:
+        yield c
 
 
 def preparar_base(intentos: int = 30) -> None:
     """Crea el esquema y, si está vacía, carga los datos de demostración. Idempotente."""
     for intento in range(intentos):
         try:
-            with conectar() as c:
+            with psycopg.connect(DATABASE_URL, **OPCIONES_CONEXION) as c:
                 c.execute(ESQUEMA)
                 if c.execute("SELECT count(*) AS n FROM lotes").fetchone()["n"] == 0:
                     with c.cursor() as cur:
@@ -106,7 +133,11 @@ def preparar_base(intentos: int = 30) -> None:
 @asynccontextmanager
 async def ciclo_de_vida(_app: FastAPI):
     preparar_base()
-    yield
+    pool.open(wait=True, timeout=30)
+    try:
+        yield
+    finally:
+        pool.close()
 
 
 app = FastAPI(title="Litoral Café · Trazabilidad y tienda", lifespan=ciclo_de_vida, docs_url=None, redoc_url=None)
