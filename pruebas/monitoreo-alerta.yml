@@ -26,7 +26,7 @@
       loop: [9093, 9094, 9115]
       delegate_to: localhost
 
-    - name: "Fase 0: el 9100 de {{ victima }} solo responde a mon01"
+    - name: "Fase 0: solo mon01 alcanza el 9100 de la víctima {{ victima }}"
       ansible.builtin.wait_for:
         host: "{{ hostvars[victima].ansible_host }}"
         port: 9100

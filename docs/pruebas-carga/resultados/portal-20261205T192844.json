@@ -1,0 +1,103 @@
+{
+  "servicio": "portal",
+  "objetivo": "nube-app01 (http://nube-app01)",
+  "operacion": "GET /api/lotes/LC-HUA-2026-001, /trazabilidad/lote/LC-HUA-2026-001, /tienda",
+  "origen": "Loki",
+  "entorno": "dev",
+  "fecha": "2026-12-05T19:28:44-06:00",
+  "umbral_p95_ms": 1000.0,
+  "max_errores_pct": 1.0,
+  "pausa_humana_s": 10.0,
+  "escalones": [
+    {
+      "usuarios": 1,
+      "duracion_s": 20.1,
+      "operaciones": 244,
+      "errores": 0,
+      "por_seg": 12.2,
+      "p50_ms": 81.5,
+      "p95_ms": 86.1,
+      "p99_ms": 90.7
+    },
+    {
+      "usuarios": 5,
+      "duracion_s": 20.1,
+      "operaciones": 1165,
+      "errores": 0,
+      "por_seg": 58.0,
+      "p50_ms": 85.2,
+      "p95_ms": 91.8,
+      "p99_ms": 96.9
+    },
+    {
+      "usuarios": 10,
+      "duracion_s": 20.1,
+      "operaciones": 2247,
+      "errores": 0,
+      "por_seg": 112.0,
+      "p50_ms": 87.6,
+      "p95_ms": 98.9,
+      "p99_ms": 105.8
+    },
+    {
+      "usuarios": 25,
+      "duracion_s": 20.1,
+      "operaciones": 3673,
+      "errores": 0,
+      "por_seg": 182.5,
+      "p50_ms": 134.8,
+      "p95_ms": 161.8,
+      "p99_ms": 187.5
+    },
+    {
+      "usuarios": 50,
+      "duracion_s": 20.2,
+      "operaciones": 3860,
+      "errores": 0,
+      "por_seg": 191.1,
+      "p50_ms": 256.2,
+      "p95_ms": 328.1,
+      "p99_ms": 383.2
+    },
+    {
+      "usuarios": 100,
+      "duracion_s": 20.4,
+      "operaciones": 3913,
+      "errores": 0,
+      "por_seg": 192.0,
+      "p50_ms": 508.8,
+      "p95_ms": 608.8,
+      "p99_ms": 779.3
+    },
+    {
+      "usuarios": 150,
+      "duracion_s": 20.7,
+      "operaciones": 3993,
+      "errores": 0,
+      "por_seg": 192.8,
+      "p50_ms": 743.1,
+      "p95_ms": 865.7,
+      "p99_ms": 1111.4
+    },
+    {
+      "usuarios": 200,
+      "duracion_s": 20.9,
+      "operaciones": 4065,
+      "errores": 0,
+      "por_seg": 194.2,
+      "p50_ms": 993.4,
+      "p95_ms": 1082.2,
+      "p99_ms": 6194.8
+    }
+  ],
+  "cpu_max_nucleos": {
+    "nube-db01": [
+      1.55,
+      2
+    ],
+    "nube-app01": [
+      1.58,
+      2
+    ]
+  }
+}

@@ -66,3 +66,4 @@ mismo PR que lo introduce.
 | Cuenta de servicio LDAP del IdP | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` (solo lectura); contraseña `vault_ldap_bind_idp_password` | Federación de Keycloak (#24) |
 | Cliente de servicio de Ansible en Keycloak | `raiz-ansible` (realm master, client credentials, scope `kc-admin-api`); secreto `vault_idp_ansible_client_secret` | Ansible administra Keycloak sin la contraseña del admin humano |
 | Claim de grupos en OIDC | `groups` (sin ruta) en id_token, access_token y userinfo de los 4 clientes | Autorización por grupo en portal y monitoreo |
+| Pruebas de carga | Umbrales p95: portal 1 s, NAS 50 ms por bloque de 64 KiB, AD 500 ms; ≤ 1 % de errores. Resultados en `docs/pruebas-carga/`; archivos temporales en `/srv/nas/.carga-u2` (se borran al terminar) | U2, ver ADR 0009 |

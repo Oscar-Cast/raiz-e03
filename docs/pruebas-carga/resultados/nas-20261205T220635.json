@@ -1,0 +1,99 @@
+{
+  "servicio": "nas",
+  "objetivo": "ben-coa-nas01 (RAID 5 en /srv/nas)",
+  "operacion": "fio: lectura/escritura aleatoria de 64 KiB, 70 % lecturas, sin caché",
+  "origen": "ben-coa-nas01",
+  "entorno": "dev",
+  "fecha": "2026-12-05T22:06:35-06:00",
+  "umbral_p95_ms": 50.0,
+  "max_errores_pct": 1.0,
+  "pausa_humana_s": 0,
+  "escalones": [
+    {
+      "usuarios": 1,
+      "duracion_s": 20.0,
+      "operaciones": 79565,
+      "errores": 0,
+      "por_seg": 3978.1,
+      "p50_ms": 0.4,
+      "p95_ms": 0.8,
+      "p99_ms": 1.0
+    },
+    {
+      "usuarios": 2,
+      "duracion_s": 20.0,
+      "operaciones": 103310,
+      "errores": 0,
+      "por_seg": 5165.2,
+      "p50_ms": 0.7,
+      "p95_ms": 1.3,
+      "p99_ms": 1.7
+    },
+    {
+      "usuarios": 4,
+      "duracion_s": 20.0,
+      "operaciones": 113013,
+      "errores": 0,
+      "por_seg": 5650.4,
+      "p50_ms": 1.4,
+      "p95_ms": 2.5,
+      "p99_ms": 3.4
+    },
+    {
+      "usuarios": 8,
+      "duracion_s": 20.0,
+      "operaciones": 110691,
+      "errores": 0,
+      "por_seg": 5533.4,
+      "p50_ms": 2.8,
+      "p95_ms": 5.0,
+      "p99_ms": 6.6
+    },
+    {
+      "usuarios": 16,
+      "duracion_s": 20.0,
+      "operaciones": 106067,
+      "errores": 0,
+      "por_seg": 5301.2,
+      "p50_ms": 4.3,
+      "p95_ms": 8.5,
+      "p99_ms": 11.2
+    },
+    {
+      "usuarios": 32,
+      "duracion_s": 20.0,
+      "operaciones": 101519,
+      "errores": 0,
+      "por_seg": 5072.4,
+      "p50_ms": 6.0,
+      "p95_ms": 14.2,
+      "p99_ms": 20.6
+    },
+    {
+      "usuarios": 64,
+      "duracion_s": 20.0,
+      "operaciones": 88005,
+      "errores": 0,
+      "por_seg": 4389.9,
+      "p50_ms": 12.8,
+      "p95_ms": 37.5,
+      "p99_ms": 57.4
+    },
+    {
+      "usuarios": 128,
+      "duracion_s": 20.0,
+      "operaciones": 78656,
+      "errores": 0,
+      "por_seg": 3909.9,
+      "p50_ms": 28.4,
+      "p95_ms": 92.8,
+      "p99_ms": 133.7
+    }
+  ],
+  "cpu_max_nucleos": {
+    "ben-coa-nas01": [
+      0.99,
+      1
+    ]
+  }
+}
