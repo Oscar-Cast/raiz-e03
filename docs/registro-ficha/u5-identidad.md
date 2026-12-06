@@ -24,3 +24,4 @@ Dueño: Fátima. Ver las reglas en [`../registro-ficha.md`](../registro-ficha.md
 | Cuenta de servicio LDAP del IdP | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` (solo lectura); contraseña `vault_ldap_bind_idp_password` | Federación de Keycloak (#24) |
 | Cliente de servicio de Ansible en Keycloak | `raiz-ansible` (realm master, client credentials, scope `kc-admin-api`); secreto `vault_idp_ansible_client_secret` | Ansible administra Keycloak sin la contraseña del admin humano |
 | Claim de grupos en OIDC | `groups` (sin ruta) en id_token, access_token y userinfo de los 4 clientes | Autorización por grupo en portal y monitoreo |
+| Cliente de servicio de las bajas en Keycloak | `raiz-bajas` (realm `litoralcafe`, client credentials, solo `manage-users`); secreto generado en hq-xal-idp01 (`/etc/keycloak/bajas.secreto`) | `bajas-keycloak.timer` cierra cada 2 min las sesiones de las bajas del LDAP (U5) |
