@@ -14,7 +14,7 @@ La VM `hq-xal-idp01` tiene 2 GB de RAM y 2 núcleos.
 ## Decisión
 - **Keycloak 26.8.2** (imagen oficial fijada por versión): realms, federación LDAP, flujos
   condicionales de MFA y API de administración con módulos idempotentes de Ansible
-  (`community.general.keycloak_*`).
+  (`middleware_automation.keycloak.keycloak_*`, que `community.general` 14 ya solo redirige).
 - **Podman** de Debian con un servicio `systemd`, sin repositorios externos ni colecciones nuevas.
 - **nginx delante**: publica solo `/realms` y `/resources`; `/admin` y el realm `master` solo desde las
   redes internas. Keycloak escucha únicamente en 127.0.0.1.

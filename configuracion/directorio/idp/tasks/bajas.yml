@@ -2,12 +2,14 @@
 # El LDAP ya rechaza el bind de bajas y temporales vencidas (ppolicy), así que no pueden iniciar
 # sesión. Aquí además se deshabilitan en Keycloak y se cierran sus sesiones abiertas, leyendo la
 # lista del propio LDAP (una sola fuente de verdad: nadie las deshabilita a mano).
+# Solo el centinela de baja (000001010000Z, rol ldap): los bloqueos temporales de la ppolicy
+# (10 intentos, 900 s) también escriben pwdAccountLockedTime y no deben volverse bajas.
 - name: Cuentas bloqueadas o vencidas en el LDAP
   ansible.builtin.command:
     cmd: >-
       ldapsearch -ZZ -LLL -x -H {{ idp_ldap_url }} -D {{ idp_ldap_bind_dn }} -y /dev/stdin
       -b {{ idp_ldap_usuarios_dn }}
-      (|(pwdAccountLockedTime=*)(pwdEndTime<={{ now(utc=true).strftime('%Y%m%d%H%M%SZ') }})) uid
+      (|(pwdAccountLockedTime=000001010000Z)(pwdEndTime<={{ now(utc=true).strftime('%Y%m%d%H%M%SZ') }})) uid
     stdin: "{{ vault_ldap_bind_idp_password }}"
     stdin_add_newline: false
   environment:

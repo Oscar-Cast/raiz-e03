@@ -1,7 +1,7 @@
 ---
 - name: Configuración por la API de administración (cliente de servicio de Ansible)
   module_defaults:
-    group/community.general.keycloak:
+    group/middleware_automation.keycloak.keycloak:
       auth_keycloak_url: "{{ idp_url_local }}"
       auth_realm: master
       auth_client_id: "{{ idp_cliente_ansible }}"
@@ -10,7 +10,7 @@
   block:
     # --- realm master: la cuenta más administrativa de todas ---
     - name: Flujo de master con OTP obligatorio para todos
-      community.general.keycloak_authentication:
+      middleware_automation.keycloak.keycloak_authentication:
         realm: master
         alias: navegador-master-mfa
         providerId: basic-flow
@@ -29,7 +29,7 @@
         state: present
 
     - name: Master usa ese flujo
-      community.general.keycloak_realm:
+      middleware_automation.keycloak.keycloak_realm:
         id: master
         realm: master
         browser_flow: navegador-master-mfa
@@ -37,14 +37,14 @@
         state: present
 
     - name: Admin-cli de master sin contraseña directa (no se salta el OTP)
-      community.general.keycloak_client:
+      middleware_automation.keycloak.keycloak_client:
         realm: master
         client_id: admin-cli
         direct_access_grants_enabled: false
         state: present
 
     - name: Cliente de servicio de Ansible (estado deseado)
-      community.general.keycloak_client:
+      middleware_automation.keycloak.keycloak_client:
         realm: master
         client_id: "{{ idp_cliente_ansible }}"
         name: "Ansible (rol idp de RAÍZ)"
@@ -62,14 +62,14 @@
 
     # keycloak_client no agrega scopes a un cliente que ya existe: se fijan con keycloak_clientscope_type
     - name: Scopes del cliente de servicio (kc-admin-api da acceso a la API de administración)
-      community.general.keycloak_clientscope_type:
+      middleware_automation.keycloak.keycloak_client_scope_type:
         realm: master
         client_id: "{{ idp_cliente_ansible }}"
-        default_clientscopes: [kc-admin-api, acr, basic, email, profile, roles, web-origins]
+        default_client_scopes: [kc-admin-api, acr, basic, email, profile, roles, web-origins]
 
     # --- realm litoralcafe ---
     - name: Realm de la ficha
-      community.general.keycloak_realm:
+      middleware_automation.keycloak.keycloak_realm:
         id: "{{ idp_realm }}"
         realm: "{{ idp_realm }}"
         display_name: "Grupo Litoral Café"
@@ -83,14 +83,14 @@
         state: present
 
     - name: Admin-cli del realm sin contraseña directa (no se salta el MFA)
-      community.general.keycloak_client:
+      middleware_automation.keycloak.keycloak_client:
         realm: "{{ idp_realm }}"
         client_id: admin-cli
         direct_access_grants_enabled: false
         state: present
 
     - name: Federación con el directorio LDAP (solo lectura, StartTLS)
-      community.general.keycloak_user_federation:
+      middleware_automation.keycloak.keycloak_user_federation:
         realm: "{{ idp_realm }}"
         name: ldap-litoralcafe
         provider_id: ldap
@@ -179,14 +179,14 @@
       no_log: true
 
     - name: Rol de realm para cuentas administrativas
-      community.general.keycloak_role:
+      middleware_automation.keycloak.keycloak_role:
         realm: "{{ idp_realm }}"
         name: "{{ idp_rol_admin }}"
         description: "Cuentas administrativas: MFA obligatorio (grupo {{ idp_grupo_mfa }} del LDAP)"
         state: present
 
     - name: Scope groups (claim con los grupos del usuario)
-      community.general.keycloak_clientscope:
+      middleware_automation.keycloak.keycloak_client_scope:
         realm: "{{ idp_realm }}"
         name: groups
         description: "Grupos del directorio en el token (claim groups)"
@@ -209,7 +209,7 @@
 
 - name: MFA y clientes
   module_defaults:
-    group/community.general.keycloak:
+    group/middleware_automation.keycloak.keycloak:
       auth_keycloak_url: "{{ idp_url_local }}"
       auth_realm: master
       auth_client_id: "{{ idp_cliente_ansible }}"
@@ -217,7 +217,7 @@
       validate_certs: false
   block:
     - name: Rol administrativo para el grupo de MFA de la ficha
-      community.general.keycloak_realm_rolemapping:
+      middleware_automation.keycloak.keycloak_realm_rolemapping:
         realm: "{{ idp_realm }}"
         group_name: "{{ idp_grupo_mfa }}"
         roles:
@@ -227,7 +227,7 @@
     # Usuario y contraseña; si el usuario tiene el rol admin, OTP obligatorio
     # (si aún no lo configuró, Keycloak lo obliga a hacerlo antes de entrar).
     - name: Flujo de inicio de sesión con MFA para administradores
-      community.general.keycloak_authentication:
+      middleware_automation.keycloak.keycloak_authentication:
         realm: "{{ idp_realm }}"
         alias: navegador-litoralcafe
         providerId: basic-flow
@@ -257,14 +257,14 @@
         state: present
 
     - name: El realm usa ese flujo en el navegador
-      community.general.keycloak_realm:
+      middleware_automation.keycloak.keycloak_realm:
         id: "{{ idp_realm }}"
         realm: "{{ idp_realm }}"
         browser_flow: navegador-litoralcafe
         state: present
 
     - name: Clientes OIDC
-      community.general.keycloak_client:
+      middleware_automation.keycloak.keycloak_client:
         realm: "{{ idp_realm }}"
         client_id: "{{ item.id }}"
         name: "{{ item.nombre }}"
@@ -296,10 +296,10 @@
       no_log: true
 
     - name: Scopes de los clientes OIDC (incluye groups)
-      community.general.keycloak_clientscope_type:
+      middleware_automation.keycloak.keycloak_client_scope_type:
         realm: "{{ idp_realm }}"
         client_id: "{{ item.id }}"
-        default_clientscopes: [acr, basic, email, groups, profile, roles, web-origins]
+        default_client_scopes: [acr, basic, email, groups, profile, roles, web-origins]
       loop: "{{ idp_clientes }}"
       loop_control:
         label: "{{ item.id }}"
