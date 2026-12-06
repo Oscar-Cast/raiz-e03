@@ -1,0 +1,113 @@
+---
+# Dominio de correo (ficha 6.4): litoralcafe.mx con MX en mail.litoralcafe.mx
+correo_dominio: "{{ dominio_publico }}"
+correo_nombre_smtp: "mail.{{ dominio_publico }}"
+correo_dkim_selector: "{{ dkim_selector }}"
+
+# hMailServer estable. El hash viene de la API de releases de GitHub (campo "digest" del asset)
+# y coincide con el que publica el proyecto: https://github.com/hmailserver/hmailserver/releases
+correo_hmail_version: 5.7.2-B3164
+correo_hmail_url: "https://github.com/hmailserver/hmailserver/releases/download/hMailServer-5.7.2-b3164/hMailServer-5.7.2-B3164-x64.exe"
+correo_hmail_sha256: 7aeba848eff2af24baefd9f327be54534c590b29d788ca85dc5206b7a692ed3f
+correo_hmail_dir: 'C:\Program Files\hMailServer'
+
+# Carpetas con secretos (llave DKIM y llave TLS): SYSTEM y Administradores, y lectura para el servicio
+correo_cuenta_servicio: 'NT SERVICE\hMailServer'
+correo_dir_secretos: 'C:\ProgramData\hMailServer\privado'
+correo_dkim_archivo: '{{ correo_dir_secretos }}\dkim-{{ correo_dominio }}.pem'
+correo_tls_cert: '{{ correo_dir_secretos }}\mail.crt'
+correo_tls_clave: '{{ correo_dir_secretos }}\mail.key'
+
+# Puertos: 25 (entre servidores, STARTTLS opcional), 587 y 143 (clientes, STARTTLS obligatorio)
+# Seguridad: 0 ninguna, 1 TLS directo, 2 STARTTLS opcional, 3 STARTTLS obligatorio.
+# Protocolo: 1 SMTP, 5 IMAP. POP3 queda apagado.
+correo_puertos:
+  - { puerto: 25, protocolo: 1, seguridad: 2 }
+  - { puerto: 587, protocolo: 1, seguridad: 3 }
+  - { puerto: 143, protocolo: 5, seguridad: 3 }
+
+# El firewall solo deja entrar desde estas redes (también aplica al adaptador NAT)
+correo_redes_permitidas: [10.10.0.0/16, 100.64.0.0/10]
+
+# Rangos de seguridad de hMailServer: nadie hace relay sin autenticarse, y autenticarse exige TLS
+correo_rangos:
+  - nombre: My computer
+    desde: 127.0.0.1
+    hasta: 127.0.0.1
+    prioridad: 15
+    autenticar_local_a_local: false
+    autenticar_local_a_externo: false    # tareas locales (alertas) pueden enviar
+    tls_para_autenticar: false
+  # Reparto por sitio (ADR 0003): solo el correo Linux (MX) entrega aquí sin autenticarse el correo de
+  # Córdoba. El resto de 10.10.0.0/16 cae en "Internet": debe autenticarse para enviar como @litoralcafe.mx.
+  - nombre: Correo Linux (ben-coa-mail01)
+    desde: "{{ hostvars['ben-coa-mail01'].ip_ficha }}"
+    hasta: "{{ hostvars['ben-coa-mail01'].ip_ficha }}"
+    prioridad: 13
+    autenticar_local_a_local: false
+    autenticar_local_a_externo: true
+    tls_para_autenticar: true
+  - nombre: Correo Linux por Tailscale
+    desde: "{{ correo_linux_ip_tailscale }}"
+    hasta: "{{ correo_linux_ip_tailscale }}"
+    prioridad: 13
+    autenticar_local_a_local: false
+    autenticar_local_a_externo: true
+    tls_para_autenticar: true
+  - nombre: Tailscale RAIZ
+    desde: 100.64.0.0
+    hasta: 100.127.255.255
+    prioridad: 11
+    autenticar_local_a_local: true
+    autenticar_local_a_externo: true
+    tls_para_autenticar: true
+  - nombre: Internet
+    desde: 0.0.0.0
+    hasta: 255.255.255.255
+    prioridad: 10
+    autenticar_local_a_local: true       # nadie de fuera se hace pasar por @litoralcafe.mx
+    autenticar_local_a_externo: true
+    tls_para_autenticar: true
+
+# IP de Tailscale de ben-coa-mail01: en dev el correo de Córdoba llega por ahí (las LAN no se ven)
+correo_linux_ip_tailscale: 100.68.173.39
+
+# Unión al dominio de AD y buzones validados contra AD (una baja en AD corta el correo)
+correo_unir_a_ad: true
+correo_ad_dominio: "{{ dominio_ad }}"
+correo_ad_netbios: "{{ netbios_ad }}"
+correo_dc_ip: "{{ hostvars['ben-cor-dc01'].ip_ficha }}"
+correo_ad_admin: Administrador   # Administrador del dominio en Windows es-ES
+
+# Buzones: uid de AD -> <uid>@litoralcafe.mx. Solo personas de Córdoba (reparto por sitio, ADR 0003):
+# los demás buzones, ti@, postmaster@, dmarc@, abuse@ y monitoreo@ viven en el correo Linux (#47).
+correo_buzones:
+  - turibe
+
+# Cuentas locales (no de AD), listas y alias. Vacíos por el reparto por sitio; el formato es
+#   correo_cuentas_locales: [{ usuario: x, password_var: vault_... }]
+#   correo_listas: { lista: [uid, ...] }     (solo aceptan correo autenticado)
+#   correo_alias: { alias: uid }
+correo_cuentas_locales: []
+correo_listas: {}
+correo_alias: {}
+
+# Lo que se quita del servidor si existe (lo que pasó al correo Linux y el rango abierto anterior)
+correo_retirar:
+  cuentas: [monitoreo]
+  listas: [ti]
+  alias: [dmarc, postmaster]
+  rangos: [Red interna RAIZ]
+
+# Relay de salida (vacío = entrega directa). Contraseña en vault_correo_relay_password.
+correo_relay_servidor: ""
+correo_relay_puerto: 587
+correo_relay_usuario: ""
+correo_relay_rotar: false        # true: vuelve a enviar la contraseña del relay (tras rotarla en el vault)
+
+# Publicar MX/SPF/DKIM/DMARC en el DNS del DC (solo laboratorio). OJO: crea en el DC la zona
+# litoralcafe.mx, que tapa sso., tienda., trazabilidad., etc. para quien use ese DNS.
+correo_dns_en_dc: false
+correo_dmarc: "v=DMARC1; p=quarantine; rua=mailto:dmarc@{{ correo_dominio }}"
+correo_spf: "v=spf1 mx ip4:{{ ip_ficha }} -all"   # el MX (Linux) y este servidor, que envía lo de Córdoba
+correo_mx_ip: "{{ hostvars['ben-coa-mail01'].ip_ficha }}"    # mail.litoralcafe.mx = ben-coa-mail01 (MX único)

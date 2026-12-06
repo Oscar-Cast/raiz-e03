@@ -1,0 +1,5 @@
+---
+- name: Reiniciar hMailServer
+  ansible.windows.win_service:
+    name: hMailServer
+    state: restarted

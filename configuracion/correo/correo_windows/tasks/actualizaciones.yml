@@ -1,0 +1,15 @@
+---
+# Windows Update solo descarga y avisa: el servidor no instala ni se reinicia por su cuenta
+# (en el laboratorio cortaba las corridas de Ansible). Las actualizaciones se instalan a mano.
+- name: Windows Update en "descargar y notificar"
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
+    name: "{{ item.nombre }}"
+    data: "{{ item.valor }}"
+    type: dword
+  loop:
+    - { nombre: NoAutoUpdate, valor: 0 }
+    - { nombre: AUOptions, valor: 3 }                       # 3 = descargar y notificar
+    - { nombre: NoAutoRebootWithLoggedOnUsers, valor: 1 }
+  loop_control:
+    label: "{{ item.nombre }}"

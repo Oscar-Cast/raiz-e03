@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Fátima (equipo e03)
+  description: Correo de litoralcafe.mx con hMailServer en ben-cor-mail01 (Proyecto RAÍZ, U3)
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Windows
+      versions: [all]
+dependencies: []
