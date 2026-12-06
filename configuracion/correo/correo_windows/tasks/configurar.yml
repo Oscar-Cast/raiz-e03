@@ -1,0 +1,94 @@
+---
+- name: Borrar la carpeta DKIM anterior (heredaba lectura para BUILTIN\Usuarios)
+  ansible.windows.win_file:
+    path: 'C:\ProgramData\hMailServer\dkim'
+    state: absent
+
+- name: Carpeta para las llaves privadas
+  ansible.windows.win_file:
+    path: "{{ correo_dir_secretos }}"
+    state: directory
+
+# Sin herencia: así no la lee BUILTIN\Usuarios. hMailServer 5.7 corre como NT SERVICE\hMailServer.
+- name: Quitar la herencia de permisos de la carpeta de llaves
+  ansible.windows.win_acl_inheritance:
+    path: "{{ correo_dir_secretos }}"
+    state: absent
+    reorganize: false
+
+- name: Solo SYSTEM, Administradores y la cuenta del servicio en la carpeta de llaves
+  ansible.windows.win_acl:
+    path: "{{ correo_dir_secretos }}"
+    user: "{{ item.quien }}"
+    rights: "{{ item.derechos }}"
+    type: allow
+    inherit: ContainerInherit, ObjectInherit
+    propagation: None
+    state: present
+  loop:
+    - { quien: S-1-5-18, derechos: FullControl }                  # SYSTEM
+    - { quien: S-1-5-32-544, derechos: FullControl }              # BUILTIN\Administradores (nombre en es-ES)
+    - { quien: "{{ correo_cuenta_servicio }}", derechos: Read }   # el servicio solo lee las llaves
+  loop_control:
+    label: "{{ item.quien }}"
+  notify: Reiniciar hMailServer
+
+- name: Llaves privadas (del vault) y certificado TLS
+  ansible.windows.win_copy:
+    content: "{{ item.contenido }}"
+    dest: "{{ item.destino }}"
+  loop:
+    - { destino: "{{ correo_dkim_archivo }}", contenido: "{{ vault_correo_dkim_privada }}" }
+    - { destino: "{{ correo_tls_clave }}", contenido: "{{ vault_correo_tls_clave }}" }
+    - { destino: "{{ correo_tls_cert }}", contenido: "{{ lookup('file', 'mail.litoralcafe.mx.crt') }}" }
+  loop_control:
+    label: "{{ item.destino }}"
+  no_log: true
+  notify: Reiniciar hMailServer
+
+- name: Contraseñas de las cuentas locales (del vault)
+  ansible.builtin.set_fact:
+    correo_cuentas_resueltas: "{{ correo_cuentas_resueltas | default([]) + [{'usuario': item.usuario, 'password': lookup('vars', item.password_var)}] }}"
+  loop: "{{ correo_cuentas_locales }}"
+  loop_control:
+    label: "{{ item.usuario }}"
+  no_log: true
+
+- name: Configuración de hMailServer (servidor, TLS, puertos, rangos, dominio, DKIM, buzones)
+  ansible.windows.win_powershell:
+    parameters:
+      AdminPass: "{{ vault_correo_hmail_admin_password }}"
+      Dominio: "{{ correo_dominio }}"
+      NombreSmtp: "{{ correo_nombre_smtp }}"
+      Selector: "{{ correo_dkim_selector }}"
+      LlaveDkim: "{{ correo_dkim_archivo }}"
+      CertTls: "{{ correo_tls_cert }}"
+      ClaveTls: "{{ correo_tls_clave }}"
+      PuertosJson: "{{ correo_puertos | to_json }}"
+      RangosJson: "{{ correo_rangos | to_json }}"
+      UsarAd: "{{ correo_unir_a_ad }}"
+      AdNetbios: "{{ correo_ad_netbios }}"
+      Buzones: "{{ correo_buzones }}"
+      AliasJson: "{{ correo_alias | to_json }}"
+      CuentasJson: "{{ correo_cuentas_resueltas | default([]) | to_json }}"
+      ListasJson: "{{ correo_listas | to_json }}"
+      RetirarJson: "{{ correo_retirar | to_json }}"
+      RelayServidor: "{{ correo_relay_servidor }}"
+      RelayPuerto: "{{ correo_relay_puerto }}"
+      RelayUsuario: "{{ correo_relay_usuario }}"
+      RelayPass: "{{ vault_correo_relay_password | default('') if correo_relay_servidor else '' }}"
+      RelayRotar: "{{ correo_relay_rotar }}"
+    script: "{{ lookup('file', 'configurar-hmailserver.ps1') }}"
+  no_log: true        # los parámetros llevan contraseñas
+  register: correo_conf
+  ignore_errors: true  # el error se muestra abajo, sin los parámetros
+
+- name: Error del script de hMailServer (solo el mensaje, sin parámetros)
+  ansible.builtin.fail:
+    msg: "{{ correo_conf.error | default([]) | map(attribute='output') | list }}"
+  when: correo_conf is failed
+
+# La salida es la lista de cambios (sin secretos); se muestra aparte porque la tarea va con no_log
+- name: Cambios aplicados en hMailServer
+  ansible.builtin.debug:
+    msg: "{{ correo_conf.output | default([]) }}"

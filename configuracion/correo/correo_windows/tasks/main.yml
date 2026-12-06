@@ -1,0 +1,24 @@
+---
+- name: Validar buzones contra la convención de uid de la ficha
+  ansible.builtin.assert:
+    that: item is match('^(tmp-)?[a-z]+$')
+    fail_msg: "Buzón {{ item }}: uid en minúsculas sin acentos"
+    quiet: true
+  loop: "{{ correo_buzones }}"
+
+- name: Windows Update sin instalar ni reiniciar por su cuenta
+  ansible.builtin.include_tasks: actualizaciones.yml
+
+- name: Unir al dominio de AD
+  ansible.builtin.include_tasks: ad.yml
+  when: correo_unir_a_ad
+
+- name: Instalar hMailServer
+  ansible.builtin.include_tasks: instalar.yml
+
+- name: Configurar hMailServer
+  ansible.builtin.include_tasks: configurar.yml
+
+- name: Publicar registros DNS en el DC (laboratorio)
+  ansible.builtin.include_tasks: dns.yml
+  when: correo_dns_en_dc
