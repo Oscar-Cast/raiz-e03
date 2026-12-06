@@ -7,9 +7,28 @@
     group: postfix
     mode: "0640"
   loop:
-    - { nombre: buzones, filtro: "(&(objectClass=inetOrgPerson)(mail=%s))", base: "{{ correo_linux_ldap_personas }}", resultado: mail }
-    - { nombre: remitentes, filtro: "(&(objectClass=inetOrgPerson)(mail=%s))", base: "{{ correo_linux_ldap_personas }}", resultado: mail }
-    - { nombre: grupos, filtro: "(&(objectClass=groupOfNames)(cn=%u))", base: "{{ correo_linux_ldap_grupos }}", resultado: mail, grupo: true }
+    # Destinatarios válidos: todas las personas menos bajas (las de Córdoba se aceptan y se reenvían)
+    - nombre: buzones
+      filtro: "(&(objectClass=inetOrgPerson)(mail=%s){{ correo_linux_filtro_baja }})"
+      base: "{{ correo_linux_ldap_personas }}"
+      resultado: mail
+    # Quién puede enviar con cada dirección: personas (menos Córdoba y bajas) y cuentas de servicio con mail
+    - nombre: remitentes
+      filtro: "{{ correo_linux_filtro_login | replace('%{user}', '%s') }}"
+      base: "{{ correo_linux_ldap_base }}"
+      resultado: mail
+    # Listas: cada grupo; el rol ldap saca a las bajas de los grupos (y si quedara una, no tiene buzón)
+    - nombre: grupos
+      filtro: "(&(objectClass=groupOfNames)(cn=%u))"
+      base: "{{ correo_linux_ldap_grupos }}"
+      resultado: mail
+      grupo: true
+    # Personas de Córdoba: su correo va al correo Windows (transporte "cordoba")
+    - nombre: cordoba
+      filtro: "(&(objectClass=inetOrgPerson)(mail=%s)(ou:dn:={{ correo_linux_sitio_windows }}))"
+      base: "{{ correo_linux_ldap_personas }}"
+      resultado: mail
+      formato: "cordoba:[{{ correo_linux_windows_destino }}]"
   loop_control:
     label: "{{ item.nombre }}"
   no_log: true
@@ -67,6 +86,17 @@
 
 - name: Índice de los alias locales al instalar
   ansible.builtin.meta: flush_handlers
+
+- name: Servidores de correo que entregan aquí sin autenticarse (el correo Windows de Córdoba)
+  ansible.builtin.copy:
+    dest: /etc/postfix/servidores-correo.cidr
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol correo_linux)
+      {% for ip in correo_linux_windows_ips %}
+      {{ ip }}/32 OK
+      {% endfor %}
+  notify: Recargar postfix
 
 - name: Configuración principal de Postfix
   ansible.builtin.template:

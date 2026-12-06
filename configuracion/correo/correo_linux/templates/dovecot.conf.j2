@@ -49,11 +49,11 @@ ldap_starttls = yes
 # La CA del LDAP va en /etc/ldap/ldap.conf (TLS_CACERT): Dovecot 2.4 no la pasa a libldap
 ldap_auth_dn = {{ correo_linux_ldap_bind_dn }}
 !include /etc/dovecot/ldap-secreto.conf
-ldap_base = {{ correo_linux_ldap_personas }}
+ldap_base = {{ correo_linux_ldap_base }}
 
 passdb ldap {
   ldap_bind = yes
-  ldap_filter = (&(objectClass=inetOrgPerson)(mail=%{user}))
+  ldap_filter = {{ correo_linux_filtro_login }}
 }
 
 userdb static {

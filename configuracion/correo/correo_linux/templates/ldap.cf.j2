@@ -17,3 +17,6 @@ leaf_result_attribute = mail
 {% else %}
 result_attribute = {{ item.resultado }}
 {% endif %}
+{% if item.formato is defined %}
+result_format = {{ item.formato }}
+{% endif %}

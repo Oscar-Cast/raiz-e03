@@ -7,6 +7,25 @@
     name: [unbound, bind9-dnsutils]
     state: present
 
+- name: DNS que entrega el DHCP de la NAT (a donde se reenvía lo que no es de Tailscale)
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      dhcpcd -U {{ ansible_default_ipv4.interface }} 2>/dev/null
+      | sed -n "s/^domain_name_servers='\{0,1\}\([0-9.]*\).*/\1/p"
+    executable: /bin/bash
+  register: correo_linux_lease
+  changed_when: false
+  failed_when: false
+  when: not correo_linux_dns_reenvio
+
+- name: Reenvío del DNS
+  ansible.builtin.set_fact:
+    correo_linux_dns_reenvio_efectivo: >-
+      {{ correo_linux_dns_reenvio
+         or (correo_linux_lease.stdout | default('') | trim)
+         or ansible_default_ipv4.gateway }}
+
 - name: Llave pública DKIM para el registro TXT
   ansible.builtin.command:
     cmd: openssl rsa -pubout
@@ -38,19 +57,27 @@
 - name: Unbound resuelve antes de usarlo
   ansible.builtin.command:
     cmd: "dig +short @127.0.0.1 {{ item }}"
-  loop:
-    - "{{ correo_linux_nombre }}"
-    - deb.debian.org
-    - "{{ correo_linux_ldap_host }}.{{ correo_linux_dns_tailscale }}"
+  loop: >-
+    {{ [correo_linux_nombre, 'deb.debian.org']
+       + ([correo_linux_ldap_host ~ '.' ~ correo_linux_dns_tailscale] if ansible_facts.tailscale0 is defined else []) }}
   register: correo_linux_dig
   changed_when: false
   failed_when: correo_linux_dig.stdout | length == 0
 
+- name: ¿Tailscale está tomando el DNS de la VM?
+  ansible.builtin.command:
+    cmd: tailscale debug prefs
+  register: correo_linux_ts_prefs
+  changed_when: false
+  when: ansible_facts.tailscale0 is defined
+
 - name: Tailscale no toma el DNS de la VM
   ansible.builtin.command:
     cmd: tailscale set --accept-dns=false
-  changed_when: false
-  when: ansible_facts.tailscale0 is defined
+  changed_when: true
+  when:
+    - ansible_facts.tailscale0 is defined
+    - (correo_linux_ts_prefs.stdout | from_json).CorpDNS | default(false)
 
 # ifupdown en Debian 13 usa dhcpcd para la NAT: que no reescriba resolv.conf al renovar
 - name: Que dhcpcd no reescriba resolv.conf

@@ -36,8 +36,14 @@ ldap_grupos:
 ldap_servicios:
   - { nombre: idp, descripcion: "Keycloak (hq-xal-idp01): lectura de personas y grupos", password_var: vault_ldap_bind_idp_password }
   - { nombre: correo, descripcion: "Correo Linux (ben-coa-mail01): buzones, listas y autenticación", password_var: vault_ldap_bind_correo_password }
+  # Cuenta de envío de alertas (hq-xal-mon01) por el correo Linux; entra con su dirección (contrato de correo, #44)
+  - nombre: monitoreo
+    descripcion: "Envío de alertas (hq-xal-mon01) por mail.litoralcafe.mx:587"
+    password_var: vault_correo_monitoreo_password
+    correo: "monitoreo@{{ ldap_dominio }}"
 
-# Bajas (incidente de U5): pwdAccountLockedTime permanente, el bind se rechaza de inmediato
+# Bajas (incidente de U5): pwdAccountLockedTime permanente, el bind se rechaza de inmediato,
+# y salen de todos sus grupos (listas de correo, claim groups del IdP).
 # para todo servicio (IdP, correo, portal). El IdP además deshabilita la cuenta y cierra sus sesiones.
 ldap_usuarios_baja: []
 
