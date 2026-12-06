@@ -82,6 +82,26 @@
     mode: "0644"
   notify: Reiniciar blackbox
 
+# El certificado del correo es autofirmado: se toma del propio servidor y se usa como CA. Se fija
+# ansible_host del host delegado (si no, se conectaría a la dirección de mon01).
+- name: Certificado del servidor de correo (CA para STARTTLS)
+  ansible.builtin.slurp:
+    src: "{{ mon_smtp_ca_origen }}"
+  delegate_to: "{{ mon_smtp_host }}"
+  vars:
+    ansible_host: "{{ hostvars[mon_smtp_host].ip_ficha if entorno in ['lan', 'final'] else mon_smtp_host ~ tailnet_sufijo }}"
+  register: mon_smtp_ca_pem
+
+- name: Copiar el certificado del correo
+  ansible.builtin.copy:
+    content: "{{ mon_smtp_ca_pem.content | b64decode }}"
+    dest: "{{ mon_smtp_ca }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar alertmanager
+
+# Lleva la contraseña de monitoreo@: solo root y el grupo prometheus la leen, y no se muestra en --diff.
 - name: Configuración de Alertmanager (correo)
   ansible.builtin.template:
     src: alertmanager.yml.j2
@@ -90,6 +110,7 @@
     group: prometheus
     mode: "0640"
     validate: amtool check-config %s
+  diff: false
   notify: Reiniciar alertmanager
 
 - name: Servicios activos
