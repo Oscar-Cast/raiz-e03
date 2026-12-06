@@ -8,6 +8,7 @@ vault_ad_password_inicial: <SECRETO>          # contraseña inicial de usuarios 
 vault_win_ansible_password: <SECRETO>         # usuario ansible de las VMs Windows (ARRANQUE, Fase 2)
 vault_idp_admin_password: <SECRETO>
 vault_ldap_bind_idp_password: <SECRETO>          # cuenta de servicio cn=idp,ou=servicios (federación del IdP)
+vault_ldap_bind_correo_password: <SECRETO>       # cuenta de servicio cn=correo,ou=servicios (correo Linux, #47)
 vault_oidc_portal_trazabilidad_secret: <SECRETO> # secreto del cliente OIDC portal-trazabilidad
 vault_oidc_tienda_secret: <SECRETO>              # secreto del cliente OIDC tienda
 vault_oidc_monitoreo_secret: <SECRETO>           # secreto del cliente OIDC monitoreo
@@ -15,4 +16,6 @@ vault_oidc_webmail_secret: <SECRETO>             # secreto del cliente OIDC webm
 vault_correo_relay_password: <SECRETO>
 vault_correo_hmail_admin_password: <SECRETO>  # administración de hMailServer (ben-cor-mail01)
 vault_correo_dkim_privada: <SECRETO>          # llave privada DKIM, selector raiz2026 (PEM en bloque |)
+vault_correo_tls_clave: <SECRETO>             # llave privada TLS de mail.litoralcafe.mx (PEM en bloque |)
+vault_correo_monitoreo_password: <SECRETO>    # cuenta de envío monitoreo@ (alertas de Alertmanager, #44)
 vault_db_password: <SECRETO>
