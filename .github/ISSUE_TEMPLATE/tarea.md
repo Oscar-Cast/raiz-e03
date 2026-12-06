@@ -15,7 +15,7 @@ labels: []
 - [ ] Respeta las convenciones de la ficha (nombres, IPs, DNS, OUs)
 - [ ] Sin secretos en el repo (usa variables `vault_*`)
 - [ ] ADR o nota en `docs/` si hubo una decisión de diseño
-- [ ] Datos nuevos registrados en `docs/registro-ficha.md`
+- [ ] Datos nuevos registrados en `docs/registro-ficha/<unidad>.md`
 
 ## Depende de
 <!-- #issue -->
