@@ -1,0 +1,72 @@
+---
+# Firewall de los puertos del monitoreo (lo importa main.yml).
+#
+# Origen permitido hacia el 9100: la IP de la ficha de mon01 (entorno lan/final) más las
+# direcciones a las que el controlador resuelve su ansible_host (en dev, sus IP de Tailscale por
+# MagicDNS). No se conecta a mon01: funciona aunque esté apagada. No se usa
+# `delegate_to: mon01` + setup porque ansible_host se calcula con inventory_hostname y, al
+# delegar, Ansible lo evalúa con el host original (se conectaría al host equivocado).
+- name: Origen permitido hacia el 9100
+  ansible.builtin.set_fact:
+    mon_origen_metricas: >-
+      {{ ([hostvars[mon_servidor].ip_ficha]
+          + lookup('ansible.builtin.pipe',
+                   'getent ahosts ' ~ (hostvars[mon_servidor].ansible_host | quote) ~ " | awk '{print $1}'").split())
+         | reject('match', '^(127\\.|::1$)') | unique | sort }}
+
+- name: En dev, el nombre de mon01 debe resolverse a su IP de Tailscale
+  ansible.builtin.assert:
+    that: entorno in ['lan', 'final'] or mon_origen_metricas | length > 1
+    fail_msg: >-
+      El controlador no resolvió {{ hostvars[mon_servidor].ansible_host }}; sin su IP de Tailscale
+      el firewall bloquearía a {{ mon_servidor }}. Revisa MagicDNS o tailnet_sufijo.
+    quiet: true
+
+- name: Reglas de acceso al monitoreo
+  ansible.builtin.set_fact:
+    mon_reglas_firewall: >-
+      {{ [{'nombre': 'metricas', 'puerto': mon_puerto_node, 'origen': mon_origen_metricas}]
+         + ([{'nombre': 'web', 'puerto': mon_puerto_prometheus, 'origen': mon_acceso_web}]
+            if inventory_hostname == mon_servidor else []) }}
+
+- name: Al arrancar, nftables carga /etc/nftables.d
+  ansible.builtin.lineinfile:
+    path: /etc/nftables.conf
+    line: 'include "/etc/nftables.d/*.nft"'
+
+# Solo se habilita para el arranque. No se inicia ni reinicia aquí: /etc/nftables.conf empieza
+# con "flush ruleset" y borraría en caliente las reglas de Docker o Tailscale.
+- name: Servicio nftables habilitado al arrancar
+  ansible.builtin.service:
+    name: nftables
+    enabled: true
+
+- name: Carpeta /etc/nftables.d
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Reglas del monitoreo
+  ansible.builtin.template:
+    src: raiz-monitoreo.nft.j2
+    dest: /etc/nftables.d/raiz-monitoreo.nft
+    owner: root
+    group: root
+    mode: "0644"
+    validate: nft -c -f %s
+  notify: Cargar reglas del monitoreo
+
+- name: ¿Están cargadas las reglas del monitoreo?
+  ansible.builtin.command: nft list table inet raiz_monitoreo
+  register: mon_tabla
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Cargar las reglas si faltan (p. ej. tras un "nft flush ruleset" manual)
+  ansible.builtin.command: nft -f /etc/nftables.d/raiz-monitoreo.nft
+  when: mon_tabla.rc != 0
+  changed_when: true

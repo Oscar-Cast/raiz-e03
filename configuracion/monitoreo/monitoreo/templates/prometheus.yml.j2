@@ -1,0 +1,85 @@
+# {{ ansible_managed }}
+global:
+  scrape_interval: {{ mon_intervalo }}
+  evaluation_interval: {{ mon_intervalo }}
+  external_labels:
+    monitor: {{ inventory_hostname }}
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["{{ mon_escucha_alertmanager }}"]
+
+rule_files:
+  - /etc/prometheus/reglas/*.yml
+
+scrape_configs:
+  # El propio monitoreo: si alguna de sus piezas cae, alerta MonitoreoDegradado
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["{{ mon_escucha_alertmanager }}"]
+
+  - job_name: blackbox
+    static_configs:
+      - targets: ["{{ mon_escucha_blackbox }}"]
+
+  # Métricas del sistema (disco, memoria, RAID) de los hosts Linux con el agente
+  - job_name: nodos
+    file_sd_configs:
+      - files: [/etc/prometheus/objetivos/linux.yml]
+    relabel_configs:
+      - source_labels: [host]
+        target_label: instance
+
+  # Sondeo ICMP de todos los hosts del inventario, sin agente
+  - job_name: ping
+    metrics_path: /probe
+    params:
+      module: [icmp]
+    file_sd_configs:
+      - files: [/etc/prometheus/objetivos/todos.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [host]
+        target_label: instance
+      - target_label: __address__
+        replacement: "{{ mon_escucha_blackbox }}"
+
+  # El servicio de administración (SSH) responde con su banner en todos los hosts
+  - job_name: ssh
+    metrics_path: /probe
+    params:
+      module: [ssh_banner]
+    file_sd_configs:
+      - files: [/etc/prometheus/objetivos/todos.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+        replacement: "${1}:{{ mon_puerto_ssh }}"
+      - source_labels: [host]
+        target_label: instance
+      - target_label: __address__
+        replacement: "{{ mon_escucha_blackbox }}"
+
+  # Endpoints de salud de los servicios web (mon_servicios_web)
+{% for s in mon_servicios_web %}
+  - job_name: salud_{{ s.nombre | replace('-', '_') }}
+    metrics_path: /probe
+    params:
+      module: [salud_{{ s.nombre | replace('-', '_') }}]
+    static_configs:
+      - targets: ["{{ s.url }}"]
+        labels:
+          instance: {{ s.host }}
+          servicio: {{ s.nombre }}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: "{{ mon_escucha_blackbox }}"
+{% endfor %}

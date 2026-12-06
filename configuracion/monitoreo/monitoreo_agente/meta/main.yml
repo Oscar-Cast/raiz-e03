@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: monitoreo_agente
+  author: Abdel (operador-abdel)
+  description: node_exporter en los hosts Linux para que hq-xal-mon01 lea disco, memoria y RAID
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []
