@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: portal
+  author: orquestador
+  description: Portal de trazabilidad y tienda de Litoral Café en contenedor (U7, nube-app01)
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []

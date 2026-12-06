@@ -1,0 +1,10 @@
+---
+# Base de datos del portal de trazabilidad y la tienda (U7) en nube-db01.
+trazabilidad_db_version: 17                     # PostgreSQL de Debian 13
+trazabilidad_db_nombre: trazabilidad
+trazabilidad_db_usuario: portal
+trazabilidad_db_password: "{{ vault_db_password }}"
+trazabilidad_db_puerto: 5432
+
+# Solo los servidores de aplicación (grupo `app`) pueden conectarse, por su IP privada de la VNet.
+trazabilidad_db_clientes: "{{ groups['app'] | map('extract', hostvars, 'ip_ficha') | list }}"

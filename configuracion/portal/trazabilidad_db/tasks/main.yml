@@ -1,0 +1,63 @@
+---
+- name: PostgreSQL y el conector de Python para los módulos
+  ansible.builtin.apt:
+    name: [postgresql, python3-psycopg2]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Escuchar en localhost y en la IP privada de la ficha
+  ansible.builtin.copy:
+    dest: "/etc/postgresql/{{ trazabilidad_db_version }}/main/conf.d/10-raiz.conf"
+    content: |
+      # Administrado por Ansible (rol trazabilidad_db)
+      listen_addresses = 'localhost,{{ ip_ficha }}'
+      port = {{ trazabilidad_db_puerto }}
+      password_encryption = scram-sha-256
+    owner: postgres
+    group: postgres
+    mode: "0644"
+  notify: Reiniciar postgresql
+
+- name: Servicio activo
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Aplicar el cambio de dirección antes de seguir
+  ansible.builtin.meta: flush_handlers
+
+- name: Usuario de la aplicación
+  community.postgresql.postgresql_user:
+    name: "{{ trazabilidad_db_usuario }}"
+    password: "{{ trazabilidad_db_password }}"
+  become: true
+  become_user: postgres
+  no_log: true
+
+- name: Base de datos de trazabilidad
+  community.postgresql.postgresql_db:
+    name: "{{ trazabilidad_db_nombre }}"
+    owner: "{{ trazabilidad_db_usuario }}"
+    encoding: UTF-8
+    template: template0
+  become: true
+  become_user: postgres
+
+- name: Acceso solo desde los servidores de aplicación
+  community.postgresql.postgresql_pg_hba:
+    dest: "/etc/postgresql/{{ trazabilidad_db_version }}/main/pg_hba.conf"
+    contype: hostssl
+    databases: "{{ trazabilidad_db_nombre }}"
+    users: "{{ trazabilidad_db_usuario }}"
+    source: "{{ item }}/32"
+    method: scram-sha-256
+  loop: "{{ trazabilidad_db_clientes }}"
+  notify: Recargar postgresql
+
+- name: Verificación — PostgreSQL escucha en la IP de la ficha
+  ansible.builtin.wait_for:
+    host: "{{ ip_ficha }}"
+    port: "{{ trazabilidad_db_puerto }}"
+    timeout: 30

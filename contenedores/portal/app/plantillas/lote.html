@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titulo %}{{ lote.codigo }} · Trazabilidad{% endblock %}
+{% block contenido %}
+<h1>Lote {{ lote.codigo }}</h1>
+<p>{{ lote.finca }} ({{ lote.sitio }}) · {{ lote.variedad }} · {{ lote.proceso }}
+  · {{ lote.altitud_m }} msnm · cosecha {{ lote.fecha_cosecha }} · {{ lote.peso_kg }} kg · <strong>{{ lote.estado }}</strong></p>
+<h2>Historia</h2>
+<table>
+  <thead><tr><th>Fecha</th><th>Sitio</th><th>Etapa</th><th>Detalle</th></tr></thead>
+  <tbody>
+  {% for e in eventos %}
+    <tr><td>{{ e.fecha.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ e.sitio }}</td><td>{{ e.etapa }}</td><td>{{ e.detalle }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p><a href="/api/lotes/{{ lote.codigo }}">Ver en JSON</a> · <a href="/trazabilidad">Volver</a></p>
+{% endblock %}

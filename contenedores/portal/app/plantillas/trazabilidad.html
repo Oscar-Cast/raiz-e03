@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Trazabilidad · Litoral Café{% endblock %}
+{% block contenido %}
+<h1>Trazabilidad de lotes</h1>
+<form method="get" action="/trazabilidad">
+  <input name="codigo" value="{{ codigo }}" placeholder="Código de lote, p. ej. LC-HUA-2026-001" aria-label="Código de lote">
+  <button type="submit">Buscar</button>
+</form>
+<table>
+  <thead><tr><th>Lote</th><th>Sitio</th><th>Finca</th><th>Variedad</th><th>Proceso</th><th>Estado</th></tr></thead>
+  <tbody>
+  {% for l in lotes %}
+    <tr>
+      <td><a href="/trazabilidad/lote/{{ l.codigo }}">{{ l.codigo }}</a></td>
+      <td>{{ l.sitio }}</td><td>{{ l.finca }}</td><td>{{ l.variedad }}</td><td>{{ l.proceso }}</td><td>{{ l.estado }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6">No hay lotes con ese código.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
