@@ -8,50 +8,63 @@
     nas_md: md0
     nas_montaje: /srv/nas
     nas_recursos: [coatepec, huatusco, cordoba]
-    nas_activos: 3
+    nas_activos: "{{ nas_raid_discos | default([1, 2, 3]) | length }}"   # inventario/host_vars del NAS
   tasks:
-    - name: "Leer el estado del arreglo"
-      ansible.builtin.slurp:
-        src: "/sys/block/{{ nas_md }}/md/{{ item }}"
-      loop: [level, degraded, raid_disks, array_state]
-      register: md
+    - name: Verificar NAS
+      block:
+        - name: "Leer el estado del arreglo"
+          ansible.builtin.slurp:
+            src: "/sys/block/{{ nas_md }}/md/{{ item }}"
+          loop: [level, degraded, raid_disks, array_state]
+          register: md
 
-    - name: "RAID 5 sin degradar, con sus discos activos"
-      vars:
-        estado: "{{ dict(md.results | map(attribute='item') | zip(md.results | map(attribute='content') | map('b64decode') | map('trim'))) }}"
-      ansible.builtin.assert:
-        that:
-          - estado.level == 'raid5'
-          - estado.degraded == '0'
-          - estado.raid_disks | int == nas_activos
-          - estado.array_state in ['clean', 'active', 'active-idle']
-        fail_msg: "Estado del arreglo: {{ estado }}"
-        quiet: true
+        - name: "RAID 5 sin degradar, con sus discos activos"
+          vars:
+            estado: "{{ dict(md.results | map(attribute='item') | zip(md.results | map(attribute='content') | map('b64decode') | map('trim'))) }}"
+          ansible.builtin.assert:
+            that:
+              - estado.level == 'raid5'
+              - estado.degraded == '0'
+              - estado.raid_disks | int == nas_activos
+              - estado.array_state in ['clean', 'active', 'active-idle']
+            fail_msg: "Estado del arreglo: {{ estado }}"
+            quiet: true
 
-    - name: "El arreglo está montado"
-      ansible.builtin.command: findmnt --noheadings --output SOURCE {{ nas_montaje }}
-      register: montaje
-      changed_when: false
-      failed_when: montaje.stdout != '/dev/' ~ nas_md
+        - name: "El arreglo está montado"
+          ansible.builtin.command: findmnt --noheadings --output SOURCE {{ nas_montaje }}
+          register: montaje
+          changed_when: false
+          failed_when: montaje.stdout != '/dev/' ~ nas_md
 
-    - name: "Samba publica los recursos de las tres plantas sobre el arreglo"
-      ansible.builtin.command: testparm --suppress-prompt --section-name {{ item }} --parameter-name path
-      loop: "{{ nas_recursos }}"
-      register: recurso
-      changed_when: false
-      failed_when: recurso.rc != 0 or nas_montaje not in recurso.stdout
+        - name: "Samba publica los recursos de las tres plantas sobre el arreglo"
+          ansible.builtin.command: testparm --suppress-prompt --section-name {{ item }} --parameter-name path
+          loop: "{{ nas_recursos }}"
+          register: recurso
+          changed_when: false
+          failed_when: recurso.rc != 0 or nas_montaje not in recurso.stdout
 
-    - name: "Leer el estado de Samba y de los timers de respaldo"
-      ansible.builtin.systemd_service:
-        name: "{{ item }}"
-      loop: [smbd.service, nas-respaldo-diario.timer, nas-prueba-restauracion.timer]
-      register: unidad
+        - name: "Leer el estado de Samba y de los timers de respaldo"
+          ansible.builtin.systemd_service:
+            name: "{{ item }}"
+          loop: [smbd.service, nas-respaldo-diario.timer, nas-prueba-restauracion.timer]
+          register: unidad
 
-    - name: "Samba y los timers de respaldo están activos"
-      ansible.builtin.assert:
-        that: item.status.ActiveState == 'active'
-        fail_msg: "{{ item.item }} está {{ item.status.ActiveState }}"
-        quiet: true
-      loop: "{{ unidad.results }}"
-      loop_control:
-        label: "{{ item.item }}"
+        - name: "Samba y los timers de respaldo están activos"
+          ansible.builtin.assert:
+            that: item.status.ActiveState == 'active'
+            fail_msg: "{{ item.item }} está {{ item.status.ActiveState }}"
+            quiet: true
+          loop: "{{ unidad.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+      rescue:
+        - name: Anotar la falla
+          ansible.builtin.set_fact:
+            verificacion_fallas: >-
+              {{ verificacion_fallas | default([]) + ['NAS: ' ~ ansible_failed_task.name
+                 ~ ' → ' ~ (ansible_failed_result.msg | default('falló'))] }}
+
+        - name: Detener aquí si la verificación se corre sola
+          ansible.builtin.fail:
+            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+          when: not (verificar_todo | default(false) | bool)

@@ -13,24 +13,28 @@ Generado por `pruebas/carga-nas.yml` (no editar a mano). Método y umbrales en
 |---|---|---|---|---|---|---|
 | 2026-12-05 19:17 | ben-coa-nas01 | dev | 64 | 4718.8 | 34.3 | 5379.5 |
 | 2026-12-05 19:21 | ben-coa-nas01 | dev | 64 | 4249.0 | 34.3 | 5588.3 |
+| 2026-12-05 22:02 | ben-coa-nas01 | dev | 64 | 4681.1 | 33.8 | 5130.3 |
+| 2026-12-05 22:06 | ben-coa-nas01 | dev | 64 | 4389.9 | 37.5 | 5650.4 |
 
 ## Reproducibilidad (últimas dos corridas)
 
 - Usuarios que aguanta: 64 y 64 → mismo orden de magnitud
-- op/s máximo: 5379.5 y 5588.3 → mismo orden de magnitud
+- op/s máximo: 5130.3 y 5650.4 → mismo orden de magnitud
 - Veredicto: **reproducible** (criterio del issue #28: el mismo orden de magnitud).
 
-## Detalle de la última corrida (2026-12-05 19:21)
+## Detalle de la última corrida (2026-12-05 22:06)
+
+Las latencias son solo de las operaciones exitosas; los errores se cuentan aparte.
 
 | Usuarios | Duración (s) | Operaciones | Errores | op/s | p50 (ms) | p95 (ms) | p99 (ms) |
 |---|---|---|---|---|---|---|---|
-| 1 | 20.0 | 74596 | 0 | 3729.6 | 0.4 | 0.8 | 1.1 |
-| 2 | 20.0 | 105760 | 0 | 5287.7 | 0.6 | 1.3 | 1.7 |
-| 4 | 20.0 | 100052 | 0 | 5002.3 | 1.5 | 3.0 | 3.9 |
-| 8 | 20.0 | 96096 | 0 | 4803.8 | 3.1 | 6.1 | 8.3 |
-| 16 | 20.0 | 111778 | 0 | 5588.3 | 4.2 | 8.3 | 11.1 |
-| 32 | 20.0 | 99824 | 0 | 4987.5 | 6.2 | 14.5 | 21.6 |
-| 64 | 20.0 | 89782 | 0 | 4249.0 | 12.4 | 34.3 | 52.2 |
-| 128 | 20.0 | 63188 | 0 | 3147.1 | 25.8 | 76.0 | 125.3 |
+| 1 | 20.0 | 79565 | 0 | 3978.1 | 0.4 | 0.8 | 1.0 |
+| 2 | 20.0 | 103310 | 0 | 5165.2 | 0.7 | 1.3 | 1.7 |
+| 4 | 20.0 | 113013 | 0 | 5650.4 | 1.4 | 2.5 | 3.4 |
+| 8 | 20.0 | 110691 | 0 | 5533.4 | 2.8 | 5.0 | 6.6 |
+| 16 | 20.0 | 106067 | 0 | 5301.2 | 4.3 | 8.5 | 11.2 |
+| 32 | 20.0 | 101519 | 0 | 5072.4 | 6.0 | 14.2 | 20.6 |
+| 64 | 20.0 | 88005 | 0 | 4389.9 | 12.8 | 37.5 | 57.4 |
+| 128 | 20.0 | 78656 | 0 | 3909.9 | 28.4 | 92.8 | 133.7 |
 
-CPU máxima ocupada durante la corrida (núcleos en uso / núcleos, según el monitoreo U1): ben-coa-nas01 1.02/1
+CPU máxima ocupada durante la corrida (núcleos en uso / núcleos, según el monitoreo U1): ben-coa-nas01 0.99/1

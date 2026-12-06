@@ -238,10 +238,14 @@ def correr_escalon(fabrica, usuarios, duracion):
         h.start()
     fin[0] = time.monotonic() + duracion
     inicio = time.monotonic()
+    cpu0 = os.times()
     salida.wait()
     for h in hilos:
         h.join(duracion + 60)
     real = time.monotonic() - inicio
+    cpu1 = os.times()
+    # Núcleos que usó el propio generador: si se acerca a 1, el límite puede ser el generador (GIL)
+    cpu_generador = ((cpu1.user - cpu0.user) + (cpu1.system - cpu0.system)) / real
     latencias.sort()
     total = len(latencias) + errores[0]
     return {
@@ -253,6 +257,7 @@ def correr_escalon(fabrica, usuarios, duracion):
         "p50_ms": redondear(percentil(latencias, 50)),
         "p95_ms": redondear(percentil(latencias, 95)),
         "p99_ms": redondear(percentil(latencias, 99)),
+        "cpu_generador": round(cpu_generador, 2),
     }
 
 
@@ -435,16 +440,21 @@ def informe(args):
         ]
 
     ultima = corridas[-1]
+    con_cpu = any("cpu_generador" in e for e in ultima["escalones"])
     lineas += [
         "",
         f"## Detalle de la última corrida ({ultima['fecha'][:16].replace('T', ' ')})",
         "",
-        "| Usuarios | Duración (s) | Operaciones | Errores | op/s | p50 (ms) | p95 (ms) | p99 (ms) |",
-        "|---|---|---|---|---|---|---|---|",
+        "Las latencias son solo de las operaciones exitosas; los errores se cuentan aparte.",
+        "",
+        "| Usuarios | Duración (s) | Operaciones | Errores | op/s | p50 (ms) | p95 (ms) | p99 (ms) |"
+        + (" CPU del generador (núcleos) |" if con_cpu else ""),
+        "|---|---|---|---|---|---|---|---|" + ("---|" if con_cpu else ""),
     ]
     for e in ultima["escalones"]:
         lineas.append(f"| {e['usuarios']} | {e['duracion_s']} | {e['operaciones']} | {e['errores']} | "
-                      f"{e['por_seg']} | {e['p50_ms']} | {e['p95_ms']} | {e['p99_ms']} |")
+                      f"{e['por_seg']} | {e['p50_ms']} | {e['p95_ms']} | {e['p99_ms']} |"
+                      + (f" {e.get('cpu_generador', '—')} |" if con_cpu else ""))
     if ultima.get("cpu_max_nucleos"):
         lineas += ["", "CPU máxima ocupada durante la corrida (núcleos en uso / núcleos, según el monitoreo U1): "
                    + ", ".join(f"{h} {v[0]}/{v[1]}" for h, v in sorted(ultima["cpu_max_nucleos"].items()))]

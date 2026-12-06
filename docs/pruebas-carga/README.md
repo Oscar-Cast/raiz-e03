@@ -10,10 +10,12 @@ simultáneos aguanta cada servicio*. Issue #28; decisión de método en el
 |---|---|---|---|---|
 | Portal (nube-app01 + nube-db01) | **150** sin pausa; ≈ **2 000** personas navegando (un clic cada 10 s) | ≈ 193 peticiones/s | CPU de las dos VMs: el portal abre una conexión TLS nueva a PostgreSQL en cada petición | [portal.md](portal.md) |
 | NAS (ben-coa-nas01) | **64** usuarios leyendo y guardando sin pausa | ≈ 5 400 operaciones de 64 KiB/s (≈ 340 MB/s) | La única vCPU (paridad del RAID 5) | [nas.md](nas.md) |
-| Active Directory (ben-cor-dc01) | **≥ 200** (no se llegó al umbral) | ≈ 1 000 consultas LDAP/s | Se aplana en 200; la latencia es casi toda del enlace Tailscale | [ad.md](ad.md) |
+| Active Directory (ben-cor-dc01) | **≥ 200** (no se llegó al umbral) | ≈ 700–1 000 consultas LDAP/s según la corrida | Se aplana entre 100 y 200 usuarios. No es el generador (usa 0.3 núcleos): es el DC o el enlace Tailscale por relé hasta la laptop de BEN-COR | [ad.md](ad.md) |
 
 Las dos corridas de cada servicio dan el mismo orden de magnitud (criterio del issue): de hecho
-coinciden en la capacidad y difieren menos de 10 % en el rendimiento.
+coinciden en la capacidad y difieren menos de 10 % en el rendimiento. En AD el rendimiento
+máximo cambia entre sesiones (≈ 1 030 a las 19:45 y ≈ 730 a las 22:13) porque depende del enlace
+Tailscale con la laptop de BEN-COR; la capacidad (≥ 200) no cambia.
 
 ### Qué le decimos a la Dirección
 
@@ -31,12 +33,20 @@ coinciden en la capacidad y difieren menos de 10 % en el rendimiento.
 - Cada **usuario virtual** repite la operación **sin pausa** (peor caso). La carga sube por
   escalones (p. ej. 1, 5, 10, 25, 50, 100… usuarios), 20 s cada uno.
 - Un escalón **se aguanta** si el p95 de la latencia está bajo el umbral y hay ≤ 1 % de errores.
-  La capacidad es el último escalón que se aguanta (sin saltarse ninguno).
+  La capacidad es el último escalón que se aguanta (sin saltarse ninguno). Las latencias son solo
+  de las operaciones exitosas; los errores se cuentan aparte.
+- Se anota cuánta CPU usó el propio generador (columna del informe): si se acercara a 1 núcleo,
+  el límite podría ser el generador (Python con hilos) y no el servicio.
 - **Usuarios reales estimados** (solo web): ley de Little, `usuarios = op/s × (pausa + respuesta)`,
   con una pausa de 10 s entre clics.
 - Antes de cargar, cada prueba corre la **verificación funcional** del servicio: no tiene sentido
   medir un servicio roto.
-- Corte de seguridad: si un escalón pasa de 20 % de errores o de 5 veces el umbral, no se sube más.
+- Corte de seguridad (todos los servicios, también el NAS): si un escalón pasa de 5 veces el
+  umbral o tiene muchos errores (20 % en web y LDAP; cualquier error de fio en el NAS), no se sube más.
+- **NAS**: la prueba escribe en el mismo arreglo de los recursos y los respaldos. Antes de empezar
+  revisa el espacio libre y solo corre los escalones cuyos archivos caben dejando 1 GiB libre
+  (`carga_margen_mb`); si ni el primero cabe, no corre. `fio` se instala para la prueba y se
+  desinstala al terminar si no estaba antes.
 
 | Servicio | Operación | Umbral p95 | Por qué ese umbral |
 |---|---|---|---|

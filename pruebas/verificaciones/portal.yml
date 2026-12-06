@@ -9,32 +9,45 @@
     portal_url: "http://{{ hostvars[groups['app'] | first].ansible_host }}"
     portal_lote: LC-HUA-2026-001
   tasks:
-    - name: "/salud responde ok y con la base de datos conectada"
-      ansible.builtin.uri:
-        url: "{{ portal_url }}/salud"
-        return_content: true
-      register: salud
-      failed_when: >-
-        salud.status != 200 or salud.json is not defined
-        or salud.json.estado != 'ok' or salud.json.base_de_datos != 'ok'
+    - name: Verificar portal
+      block:
+        - name: "/salud responde ok y con la base de datos conectada"
+          ansible.builtin.uri:
+            url: "{{ portal_url }}/salud"
+            return_content: true
+          register: salud
+          failed_when: >-
+            salud.status != 200 or salud.json is not defined
+            or salud.json.estado != 'ok' or salud.json.base_de_datos != 'ok'
 
-    - name: "La API devuelve el lote de demostración con sus eventos"
-      ansible.builtin.uri:
-        url: "{{ portal_url }}/api/lotes/{{ portal_lote }}"
-        return_content: true
-      register: lote
-      failed_when: >-
-        lote.status != 200 or lote.json is not defined
-        or lote.json.codigo != portal_lote or (lote.json.eventos | length) == 0
+        - name: "La API devuelve el lote de demostración con sus eventos"
+          ansible.builtin.uri:
+            url: "{{ portal_url }}/api/lotes/{{ portal_lote }}"
+            return_content: true
+          register: lote
+          failed_when: >-
+            lote.status != 200 or lote.json is not defined
+            or lote.json.codigo != portal_lote or (lote.json.eventos | length) == 0
 
-    - name: "La tienda y la consulta de trazabilidad cargan"
-      ansible.builtin.uri:
-        url: "{{ portal_url }}{{ item.ruta }}"
-        return_content: true
-      register: pagina
-      failed_when: pagina.status != 200 or item.texto not in pagina.content
-      loop:
-        - { ruta: /tienda, texto: "<html" }
-        - { ruta: "/trazabilidad/lote/{{ portal_lote }}", texto: "{{ portal_lote }}" }
-      loop_control:
-        label: "{{ item.ruta }}"
+        - name: "La tienda y la consulta de trazabilidad cargan"
+          ansible.builtin.uri:
+            url: "{{ portal_url }}{{ item.ruta }}"
+            return_content: true
+          register: pagina
+          failed_when: pagina.status != 200 or item.texto not in pagina.content
+          loop:
+            - { ruta: /tienda, texto: "<html" }
+            - { ruta: "/trazabilidad/lote/{{ portal_lote }}", texto: "{{ portal_lote }}" }
+          loop_control:
+            label: "{{ item.ruta }}"
+      rescue:
+        - name: Anotar la falla
+          ansible.builtin.set_fact:
+            verificacion_fallas: >-
+              {{ verificacion_fallas | default([]) + ['portal: ' ~ ansible_failed_task.name
+                 ~ ' → ' ~ (ansible_failed_result.msg | default('falló'))] }}
+
+        - name: Detener aquí si la verificación se corre sola
+          ansible.builtin.fail:
+            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+          when: not (verificar_todo | default(false) | bool)

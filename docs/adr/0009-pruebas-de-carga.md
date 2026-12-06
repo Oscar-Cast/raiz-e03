@@ -16,14 +16,18 @@ instalarle herramientas.
   ya está en ctl01 porque Ansible la necesita. Hace carga HTTP (portal) y LDAP (AD, búsqueda
   anónima del rootDSE con los mensajes LDAP armados a mano, sin credenciales).
 - **NAS con fio en el propio NAS**: lo que se satura en un NAS es el disco y el RAID; fio es el
-  estándar para medirlos y se instala solo en el NAS durante la prueba.
+  estándar para medirlos. Se instala solo durante la prueba (y se desinstala al terminar si no
+  estaba), y la prueba solo usa el espacio que deja libre 1 GiB del arreglo, que es el mismo de
+  los recursos y los respaldos.
 - **Escalones de usuarios sin pausa** y un **umbral de p95 por servicio** (1 s web, 50 ms por
   bloque en el NAS, 500 ms LDAP) con ≤ 1 % de errores. La capacidad es el último escalón que se
   aguanta. Para la web se estima además la cantidad de personas reales con la ley de Little.
 - Un playbook por servicio (`pruebas/carga-<servicio>.yml`) que primero corre la **verificación
-  funcional** del servicio (`pruebas/verificaciones/`), que también usa U8 (`pruebas/verificar.yml`).
+  funcional** del servicio (`pruebas/verificaciones/`), que también usa U8 (`pruebas/verificar.yml`,
+  que corre todas aunque alguna falle y resume al final).
 - Cada corrida se guarda en JSON y regenera un informe en Markdown que compara las dos últimas.
-- Se anota la CPU que usaron los servidores, leída del monitoreo (U1), para saber qué se saturó.
+- Se anota la CPU que usaron los servidores, leída del monitoreo (U1), y la del propio generador,
+  para saber qué se saturó.
 
 ## Alternativas consideradas
 - **k6, Locust, JMeter**: más completos, pero no vienen en Debian main (k6, JMeter) o piden
