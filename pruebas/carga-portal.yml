@@ -1,0 +1,71 @@
+---
+# U2 (#28): cuántos usuarios simultáneos aguanta el portal (nube-app01). Corre desde hq-xal-ctl01:
+#   make carga SERVICIO=portal
+#   ansible-playbook pruebas/carga-portal.yml -e entorno=dev --vault-password-file .vault_pass
+#
+# Cada usuario virtual pide sin pausa la consulta de un lote (API y página) y la tienda; la carga
+# sube por escalones de `carga_escalones` usuarios durante `carga_duracion` s cada uno. Tarda ~4 min.
+# Método y umbrales: docs/pruebas-carga/README.md y docs/adr/0009-pruebas-de-carga.md.
+- name: Verificación funcional antes de cargar
+  ansible.builtin.import_playbook: verificaciones/portal.yml
+
+- name: "Carga: portal"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    carga_dir: "{{ playbook_dir }}/carga"
+    carga_escalones: "1,5,10,25,50,100,150,200"
+    carga_duracion: 20
+    carga_umbral_p95_ms: 1000        # una página que tarda más de 1 s ya se siente lenta
+    carga_pausa_humana: 10           # s entre clics de una persona real (para estimar usuarios reales)
+    portal_url: "http://{{ hostvars[groups['app'] | first].ansible_host }}"
+    portal_lote: LC-HUA-2026-001
+  tasks:
+    - name: Directorio temporal
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: -carga
+      register: carga_tmp
+
+    - name: Marcar el inicio de la carga
+      ansible.builtin.set_fact:
+        carga_inicio: "{{ now().timestamp() | int }}"
+
+    - name: "Generar la carga por escalones de usuarios: {{ carga_escalones }}"
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ carga_dir }}/carga.py"
+          - http
+          - --servicio
+          - portal
+          - --objetivo
+          - "{{ groups['app'] | first }} ({{ portal_url }})"
+          - --origen
+          - "{{ lookup('ansible.builtin.pipe', 'hostname') }}"
+          - --entorno
+          - "{{ entorno }}"
+          - --escalones
+          - "{{ carga_escalones }}"
+          - --duracion
+          - "{{ carga_duracion }}"
+          - --umbral-p95-ms
+          - "{{ carga_umbral_p95_ms }}"
+          - --pausa-humana
+          - "{{ carga_pausa_humana }}"
+          - --url
+          - "{{ portal_url }}/api/lotes/{{ portal_lote }}"
+          - --url
+          - "{{ portal_url }}/trazabilidad/lote/{{ portal_lote }}"
+          - --url
+          - "{{ portal_url }}/tienda"
+          - --salida
+          - "{{ carga_tmp.path }}/corrida.json"
+      changed_when: false
+
+    - name: Informe
+      ansible.builtin.include_tasks: carga/informe.yml
+      vars:
+        carga_json: "{{ carga_tmp.path }}/corrida.json"
+        carga_hosts: "{{ groups['app'] + groups['db'] }}"

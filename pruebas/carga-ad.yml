@@ -1,0 +1,60 @@
+---
+# U2 (#28): cuántas consultas LDAP simultáneas aguanta Active Directory (ben-cor-dc01).
+#   make carga SERVICIO=ad
+#   ansible-playbook pruebas/carga-ad.yml -e entorno=dev --vault-password-file .vault_pass
+#
+# Cada usuario virtual abre su conexión LDAP y repite sin pausa la búsqueda anónima del rootDSE,
+# la primera consulta que hace un equipo del dominio al iniciar sesión. No usa credenciales.
+# Método y umbrales: docs/pruebas-carga/README.md y docs/adr/0009-pruebas-de-carga.md.
+- name: Verificación funcional antes de cargar
+  ansible.builtin.import_playbook: verificaciones/ad.yml
+
+- name: "Carga: Active Directory"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    carga_dir: "{{ playbook_dir }}/carga"
+    carga_escalones: "1,5,10,25,50,100,200"
+    carga_duracion: 20
+    carga_umbral_p95_ms: 500         # el inicio de sesión hace varias consultas: cada una debe ser rápida
+    ad_host: "{{ hostvars[groups['ad'] | first].ansible_host }}"
+  tasks:
+    - name: Directorio temporal
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: -carga
+      register: carga_tmp
+
+    - name: "Generar la carga por escalones de usuarios: {{ carga_escalones }}"
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ carga_dir }}/carga.py"
+          - ldap
+          - --servicio
+          - ad
+          - --objetivo
+          - "{{ groups['ad'] | first }} ({{ ad_host }}:389)"
+          - --origen
+          - "{{ lookup('ansible.builtin.pipe', 'hostname') }}"
+          - --entorno
+          - "{{ entorno }}"
+          - --escalones
+          - "{{ carga_escalones }}"
+          - --duracion
+          - "{{ carga_duracion }}"
+          - --umbral-p95-ms
+          - "{{ carga_umbral_p95_ms }}"
+          - --servidor
+          - "{{ ad_host }}"
+          - --esperado
+          - "DC={{ dominio_ad.split('.') | join(',DC=') }}"
+          - --salida
+          - "{{ carga_tmp.path }}/corrida.json"
+      changed_when: false
+
+    - name: Informe
+      ansible.builtin.include_tasks: carga/informe.yml
+      vars:
+        carga_json: "{{ carga_tmp.path }}/corrida.json"
