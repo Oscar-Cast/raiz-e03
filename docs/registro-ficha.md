@@ -57,3 +57,8 @@ mismo PR que lo introduce.
 | Política de contraseñas LDAP | `cn=politica-contrasenas,ou=servicios,dc=litoralcafe,dc=mx`: bloqueo tras 10 intentos fallidos por 15 min | Default de `ppolicy` |
 | Seguridad del LDAP | Sin lectura anónima; StartTLS con certificado `/etc/ldap/tls/ldap.crt` y `olcSecurity: simple_bind=64` | Las contraseñas no viajan en claro |
 | Cuenta de servicio LDAP del IdP | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` (solo lectura); contraseña `vault_ldap_bind_idp_password` | Federación de Keycloak (#24) |
+| Cuenta LDAP del correo Linux | `cn=correo,ou=servicios,dc=litoralcafe,dc=mx` (contraseña `vault_ldap_bind_correo_password`) | U3, buzones y listas desde el LDAP (ADR 0007) |
+| Buzones del correo Linux | Maildir en `/var/vmail/<dominio>/<usuario>`, usuario `vmail` (uid/gid 5000) | U3, ben-coa-mail01 |
+| Listas de correo | Cada grupo de `ou=grupos` es `<grupo>@litoralcafe.mx` (`ti@` = grupo `ti`) | U3, ver `docs/contratos/correo.md` |
+| DNS de laboratorio del correo | unbound local en ben-coa-mail01 (`correo_linux_dns_lab`) | litoralcafe.mx no existe en internet (ADR 0007) |
+| Receptor de prueba del correo | `10.10.17.11:2525`, dominio `prueba.lab.litoralcafe.mx`, buzón `/var/mail/receptor-lab` (`correo_linux_receptor_lab`) | Simula al cliente europeo para verificar SPF/DKIM/DMARC (ADR 0007) |

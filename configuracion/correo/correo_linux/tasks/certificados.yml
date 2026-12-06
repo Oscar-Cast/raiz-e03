@@ -1,0 +1,50 @@
+---
+- name: Carpeta de certificados del correo
+  ansible.builtin.file:
+    path: /etc/ssl/correo
+    state: directory
+    mode: "0755"
+
+# Certificado autofirmado de laboratorio; en final se reemplaza por uno emitido para mail.litoralcafe.mx
+- name: Certificado TLS del servidor
+  ansible.builtin.command:
+    cmd: >-
+      openssl req -x509 -newkey rsa:2048 -nodes -days 825
+      -keyout /etc/ssl/correo/mail.key -out /etc/ssl/correo/mail.crt
+      -subj /CN={{ correo_linux_nombre }}
+      -addext subjectAltName={{ correo_linux_san }}
+    creates: /etc/ssl/correo/mail.crt
+  vars:
+    correo_linux_san: >-
+      DNS:{{ correo_linux_nombre }},DNS:{{ inventory_hostname }},DNS:{{ inventory_hostname }}.{{ dominio_interno }},IP:{{ correo_linux_ip }}
+
+- name: Permisos de la llave TLS (Postfix y Dovecot la leen como root al arrancar)
+  ansible.builtin.file:
+    path: /etc/ssl/correo/mail.key
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Certificado del LDAP (CA de confianza para StartTLS)
+  ansible.builtin.slurp:
+    src: /etc/ldap/tls/ldap.crt
+  delegate_to: "{{ correo_linux_ldap_host }}"
+  vars:
+    ansible_host: "{{ hostvars[correo_linux_ldap_host].ip_ficha if entorno in ['lan', 'final'] else correo_linux_ldap_host ~ tailnet_sufijo }}"
+  register: correo_linux_ldap_ca
+
+- name: Copiar el certificado del LDAP
+  ansible.builtin.copy:
+    content: "{{ correo_linux_ldap_ca.content | b64decode }}"
+    dest: /etc/ssl/correo/ldap-ca.crt
+    mode: "0644"
+  notify: [Recargar postfix, Reiniciar dovecot]
+
+# Dovecot 2.4 no pasa ssl_client_ca_file a libldap: la CA del LDAP se fija en la configuración de
+# libldap de esta máquina (su único servidor LDAP es el nuestro). Postfix la fija en sus .cf.
+- name: Certificado del LDAP como CA de libldap
+  ansible.builtin.lineinfile:
+    path: /etc/ldap/ldap.conf
+    regexp: '^TLS_CACERT\s'
+    line: TLS_CACERT /etc/ssl/correo/ldap-ca.crt
+  notify: Reiniciar dovecot

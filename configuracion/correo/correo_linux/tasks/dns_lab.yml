@@ -1,0 +1,74 @@
+---
+# Solo laboratorio: litoralcafe.mx no existe en internet, así que unbound publica localmente
+# MX, A, SPF, DKIM y DMARC. Reenvía la zona de Tailscale a MagicDNS y todo lo demás al DNS de la
+# NAT (no a Tailscale: si tailscaled se cae, la VM conserva DNS y apt).
+- name: Unbound y dig
+  ansible.builtin.apt:
+    name: [unbound, bind9-dnsutils]
+    state: present
+
+- name: Llave pública DKIM para el registro TXT
+  ansible.builtin.command:
+    cmd: openssl rsa -pubout
+    stdin: "{{ vault_correo_dkim_privada }}"
+  delegate_to: localhost
+  register: correo_linux_dkim_pem
+  changed_when: false
+  no_log: true
+
+- name: Zona de laboratorio y reenvíos en unbound
+  ansible.builtin.template:
+    src: unbound-raiz.conf.j2
+    dest: /etc/unbound/unbound.conf.d/raiz.conf
+    mode: "0644"
+    validate: unbound-checkconf %s
+  vars:
+    correo_linux_dkim_p: "{{ correo_linux_dkim_pem.stdout_lines | reject('match', '^-----') | join('') }}"
+  notify: Reiniciar unbound
+
+- name: Unbound en marcha
+  ansible.builtin.service:
+    name: unbound
+    state: started
+    enabled: true
+
+- name: Aplicar la zona antes de cambiar el DNS de la VM
+  ansible.builtin.meta: flush_handlers
+
+- name: Unbound resuelve antes de usarlo
+  ansible.builtin.command:
+    cmd: "dig +short @127.0.0.1 {{ item }}"
+  loop:
+    - "{{ correo_linux_nombre }}"
+    - deb.debian.org
+    - "{{ correo_linux_ldap_host }}.{{ correo_linux_dns_tailscale }}"
+  register: correo_linux_dig
+  changed_when: false
+  failed_when: correo_linux_dig.stdout | length == 0
+
+- name: Tailscale no toma el DNS de la VM
+  ansible.builtin.command:
+    cmd: tailscale set --accept-dns=false
+  changed_when: false
+  when: ansible_facts.tailscale0 is defined
+
+# ifupdown en Debian 13 usa dhcpcd para la NAT: que no reescriba resolv.conf al renovar
+- name: Que dhcpcd no reescriba resolv.conf
+  ansible.builtin.lineinfile:
+    path: /etc/dhcpcd.conf
+    line: nohook resolv.conf
+    create: true
+    mode: "0644"
+  notify: Recargar dhcpcd
+
+- name: Que dhcpcd tome el cambio antes de fijar resolv.conf
+  ansible.builtin.meta: flush_handlers
+
+- name: DNS de la VM = unbound (y nombres cortos de Tailscale)
+  ansible.builtin.copy:
+    dest: /etc/resolv.conf
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol correo_linux)
+      nameserver 127.0.0.1
+      search {{ correo_linux_dns_tailscale }}

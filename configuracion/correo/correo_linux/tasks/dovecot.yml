@@ -1,0 +1,20 @@
+---
+- name: Contraseña de la cuenta LDAP de Dovecot (aparte, solo legible por root y dovecot)
+  ansible.builtin.copy:
+    dest: /etc/dovecot/ldap-secreto.conf
+    owner: root
+    group: dovecot
+    mode: "0640"
+    content: |
+      ldap_auth_dn_password = {{ vault_ldap_bind_correo_password }}
+  no_log: true
+  notify: Reiniciar dovecot
+
+# Configuración completa en un solo archivo (no se incluyen los conf.d de fábrica)
+- name: Configuración de Dovecot 2.4
+  ansible.builtin.template:
+    src: dovecot.conf.j2
+    dest: /etc/dovecot/dovecot.conf
+    mode: "0644"
+    validate: doveconf -n -c %s
+  notify: Reiniciar dovecot

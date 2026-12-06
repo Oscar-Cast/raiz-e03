@@ -1,0 +1,52 @@
+---
+- name: Reiniciar unbound
+  ansible.builtin.service:
+    name: unbound
+    state: restarted
+
+# dhcpcd lee su configuración solo al arrancar; -n la recarga sin soltar la IP
+- name: Recargar dhcpcd
+  ansible.builtin.command:
+    cmd: "dhcpcd -n {{ ansible_default_ipv4.interface }}"
+  changed_when: true
+
+- name: Reiniciar opendkim
+  ansible.builtin.service:
+    name: opendkim
+    state: restarted
+
+- name: Reiniciar opendmarc
+  ansible.builtin.service:
+    name: opendmarc
+    state: restarted
+
+- name: Reiniciar dovecot
+  ansible.builtin.service:
+    name: dovecot
+    state: restarted
+
+# Los índices van antes de recargar Postfix (los handlers corren en este orden)
+- name: Indexar aliases locales
+  ansible.builtin.command:
+    cmd: newaliases
+  changed_when: true
+
+- name: Indexar alias
+  ansible.builtin.command:
+    cmd: postmap /etc/postfix/alias-virtuales
+  changed_when: true
+
+- name: Indexar rutas
+  ansible.builtin.command:
+    cmd: postmap /etc/postfix/transporte
+  changed_when: true
+
+- name: Recargar postfix
+  ansible.builtin.service:
+    name: postfix
+    state: reloaded
+
+- name: Reiniciar postfix
+  ansible.builtin.service:
+    name: postfix
+    state: restarted
