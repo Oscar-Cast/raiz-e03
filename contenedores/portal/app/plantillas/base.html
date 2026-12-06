@@ -17,6 +17,7 @@
     input { padding: .5rem; width: 18rem; max-width: 100%; }
     button { padding: .5rem 1rem; background: var(--cafe); color: #fff; border: 0; }
     .agotado { color: #a33; }
+    .sesion { float: right; }
     footer { text-align: center; font-size: .8rem; color: #776; padding: 2rem 1rem; }
   </style>
 </head>
@@ -25,6 +26,17 @@
     <strong>Grupo Litoral Café</strong>
     <a href="/trazabilidad">Trazabilidad</a>
     <a href="/tienda">Tienda</a>
+    {% if oidc_habilitado %}
+      <span class="sesion">
+      {% set u = request.session.get("usuario") %}
+      {% if u %}
+        {{ u.nombre }} · <a href="/auth/salir">Cerrar sesión</a>
+      {% else %}
+        <a href="/auth/entrar?app=trazabilidad&amp;siguiente=/trazabilidad/interno">Personal</a>
+        <a href="/auth/entrar?app=tienda&amp;siguiente=/tienda/cuenta">Mi cuenta</a>
+      {% endif %}
+      </span>
+    {% endif %}
   </header>
   <main>{% block contenido %}{% endblock %}</main>
   <footer>Proyecto RAÍZ · U7 · datos de demostración</footer>

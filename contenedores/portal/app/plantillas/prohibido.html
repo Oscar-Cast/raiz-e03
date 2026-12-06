@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block titulo %}Sin acceso · Litoral Café{% endblock %}
+{% block contenido %}
+<h1>Sin acceso</h1>
+<p>{{ usuario.nombre }}, tu cuenta no pertenece a un grupo con acceso a la trazabilidad interna
+(ti, calidad-exportacion o planta-&lt;sitio&gt;). Si crees que es un error, pide el alta en el directorio.</p>
+<p><a href="/trazabilidad">Consulta pública de lotes</a></p>
+{% endblock %}

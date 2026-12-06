@@ -12,3 +12,9 @@ services:
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
+{% if portal_oidc | bool %}
+    extra_hosts:
+      - "sso.{{ dominio_publico }}:{{ portal_idp_ip }}"
+    volumes:
+      - ./idp-ca.crt:/etc/portal/idp-ca.crt:ro
+{% endif %}
