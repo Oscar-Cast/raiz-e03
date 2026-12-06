@@ -8,4 +8,16 @@ Agrega `-e entorno=dev --vault-password-file .vault_pass` cuando trabajes por Ta
 | `nas-falla-disco.yml` | U4: con un disco fallido el arreglo sigue en línea, se reconstruye solo y el disco se reincorpora | `ansible-playbook pruebas/nas-falla-disco.yml` |
 | `hv-contenedor.yml` | U6: el contenedor de prueba que crea el rol `proxmox` corre Debian 13, arrancó sin fallas y sale a internet por HTTP | `ansible-playbook pruebas/hv-contenedor.yml` |
 | `monitoreo-alerta.yml` | U1: los 12 hosts del inventario aparecen solos; al apagar la VM `victima` llega `HostCaido` y se resuelve al encenderla | `ansible-playbook pruebas/monitoreo-alerta.yml -e victima=ben-coa-srv01` |
+| `carga-portal.yml` | U2: cuántos usuarios simultáneos aguanta el portal (HTTP) | `ansible-playbook pruebas/carga-portal.yml` |
+| `carga-nas.yml` | U2: cuántos usuarios leyendo y guardando archivos aguanta el NAS (fio sobre el RAID) | `ansible-playbook pruebas/carga-nas.yml` |
+| `carga-ad.yml` | U2: cuántas consultas LDAP simultáneas aguanta Active Directory | `ansible-playbook pruebas/carga-ad.yml` |
+| `verificar.yml` | U8: verificación funcional de cada servicio después de una reconstrucción (también corre cada una sola: `verificaciones/<servicio>.yml`) | `ansible-playbook pruebas/verificar.yml` |
 | `hv-repos-desde-cero.yml` | U6/U8: en un Proxmox recién instalado `apt update` falla con 401 y `proxmox_repos` lo corrige antes de `comun` | `ansible-playbook pruebas/hv-repos-desde-cero.yml` |
+
+## Pruebas de carga (U2)
+
+`carga/carga.py` es el generador (solo biblioteca estándar de Python: corre en ctl01 sin instalar
+nada). Cada `carga-<servicio>.yml` corre primero la verificación funcional del servicio, sube la
+carga por escalones de usuarios y guarda el resultado en `docs/pruebas-carga/`. Método, umbrales y
+resultados: [docs/pruebas-carga/README.md](../docs/pruebas-carga/README.md) y
+[ADR 0009](../docs/adr/0009-pruebas-de-carga.md).
