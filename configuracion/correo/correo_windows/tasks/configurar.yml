@@ -72,6 +72,7 @@
       AliasJson: "{{ correo_alias | to_json }}"
       CuentasJson: "{{ correo_cuentas_resueltas | default([]) | to_json }}"
       ListasJson: "{{ correo_listas | to_json }}"
+      RetirarJson: "{{ correo_retirar | to_json }}"
       RelayServidor: "{{ correo_relay_servidor }}"
       RelayPuerto: "{{ correo_relay_puerto }}"
       RelayUsuario: "{{ correo_relay_usuario }}"
@@ -80,6 +81,12 @@
     script: "{{ lookup('file', 'configurar-hmailserver.ps1') }}"
   no_log: true        # los parámetros llevan contraseñas
   register: correo_conf
+  ignore_errors: true  # el error se muestra abajo, sin los parámetros
+
+- name: Error del script de hMailServer (solo el mensaje, sin parámetros)
+  ansible.builtin.fail:
+    msg: "{{ correo_conf.error | default([]) | map(attribute='output') | list }}"
+  when: correo_conf is failed
 
 # La salida es la lista de cambios (sin secretos); se muestra aparte porque la tarea va con no_log
 - name: Cambios aplicados en hMailServer

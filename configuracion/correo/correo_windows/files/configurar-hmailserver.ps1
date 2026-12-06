@@ -1,7 +1,7 @@
 [CmdletBinding(SupportsShouldProcess)]
 param($AdminPass, $Dominio, $NombreSmtp, $Selector, $LlaveDkim, $CertTls, $ClaveTls,
       $PuertosJson, $RangosJson, [bool]$UsarAd, $AdNetbios, [string[]]$Buzones, $AliasJson,
-      $CuentasJson, $ListasJson,
+      $CuentasJson, $ListasJson, $RetirarJson,
       $RelayServidor, [int]$RelayPuerto, $RelayUsuario, $RelayPass, [bool]$RelayRotar)
 # Configura hMailServer por su API COM. Solo cambia lo que difiere (idempotente) y respeta --check.
 $ErrorActionPreference = 'Stop'
@@ -175,7 +175,8 @@ if ($dom) {
 
 if ($dom) {
   # --- Cuentas locales de servicio (no AD); la contraseña se valida sin leerla ---
-  foreach ($c in @($CuentasJson | ConvertFrom-Json)) {
+  # (PowerShell 5.1 entrega "[]" de ConvertFrom-Json como un solo objeto: ForEach-Object lo desenrolla)
+  foreach ($c in @(($CuentasJson | ConvertFrom-Json) | ForEach-Object { $_ })) {
     $dir = "$($c.usuario)@$Dominio"
     $a = $null
     try { $a = $dom.Accounts.ItemByAddress($dir) } catch { }
@@ -222,6 +223,36 @@ if ($dom) {
         if (-not $prueba) { $r = $dl.Recipients.Add(); $r.RecipientAddress = $d; $r.Save() }
       }
     }
+  }
+}
+
+# --- Retirar lo que ya no vive aquí (reparto por sitio: ti@, monitoreo@ y alias pasaron al Linux) ---
+$ret = $RetirarJson | ConvertFrom-Json
+$declarados = @($Buzones) + @(@(($CuentasJson | ConvertFrom-Json) | ForEach-Object { $_ }) | ForEach-Object { $_.usuario })
+foreach ($nombre in @($ret.rangos)) {
+  if (-not $nombre -or @(($RangosJson | ConvertFrom-Json).nombre) -contains $nombre) { continue }
+  $sr = $null
+  try { $sr = $s.SecurityRanges.ItemByName($nombre) } catch { }
+  if ($sr) { $cambios.Add("rango $nombre quitado"); if (-not $prueba) { $s.SecurityRanges.DeleteByDBID($sr.ID) } }
+}
+if ($dom) {
+  foreach ($u in @($ret.cuentas)) {
+    if (-not $u -or $declarados -contains $u) { continue }
+    $dir = "$u@$Dominio"; $a = $null
+    try { $a = $dom.Accounts.ItemByAddress($dir) } catch { }
+    if ($a) { $cambios.Add("cuenta $dir quitada"); if (-not $prueba) { $dom.Accounts.DeleteByDBID($a.ID) } }
+  }
+  foreach ($l in @($ret.listas)) {
+    if (-not $l -or @(($ListasJson | ConvertFrom-Json).PSObject.Properties.Name) -contains $l) { continue }
+    $dir = "$l@$Dominio"; $dl = $null
+    try { $dl = $dom.DistributionLists.ItemByAddress($dir) } catch { }
+    if ($dl) { $cambios.Add("lista $dir quitada"); if (-not $prueba) { $dom.DistributionLists.DeleteByDBID($dl.ID) } }
+  }
+  foreach ($al in @($ret.alias)) {
+    if (-not $al -or @(($AliasJson | ConvertFrom-Json).PSObject.Properties.Name) -contains $al) { continue }
+    $dir = "$al@$Dominio"; $x = $null
+    try { $x = $dom.Aliases.ItemByName($dir) } catch { }
+    if ($x) { $cambios.Add("alias $dir quitado"); if (-not $prueba) { $dom.Aliases.DeleteByDBID($x.ID) } }
   }
 }
 

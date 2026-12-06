@@ -38,11 +38,20 @@ correo_rangos:
     autenticar_local_a_local: false
     autenticar_local_a_externo: false    # tareas locales (alertas) pueden enviar
     tls_para_autenticar: false
-  - nombre: Red interna RAIZ
-    desde: 10.10.0.0
-    hasta: 10.10.255.255
-    prioridad: 12
-    autenticar_local_a_local: false      # el otro servidor de litoralcafe.mx entrega sin autenticarse
+  # Reparto por sitio (ADR 0003): solo el correo Linux (MX) entrega aquí sin autenticarse el correo de
+  # Córdoba. El resto de 10.10.0.0/16 cae en "Internet": debe autenticarse para enviar como @litoralcafe.mx.
+  - nombre: Correo Linux (ben-coa-mail01)
+    desde: "{{ hostvars['ben-coa-mail01'].ip_ficha }}"
+    hasta: "{{ hostvars['ben-coa-mail01'].ip_ficha }}"
+    prioridad: 13
+    autenticar_local_a_local: false
+    autenticar_local_a_externo: true
+    tls_para_autenticar: true
+  - nombre: Correo Linux por Tailscale
+    desde: "{{ correo_linux_ip_tailscale }}"
+    hasta: "{{ correo_linux_ip_tailscale }}"
+    prioridad: 13
+    autenticar_local_a_local: false
     autenticar_local_a_externo: true
     tls_para_autenticar: true
   - nombre: Tailscale RAIZ
@@ -60,6 +69,9 @@ correo_rangos:
     autenticar_local_a_externo: true
     tls_para_autenticar: true
 
+# IP de Tailscale de ben-coa-mail01: en dev el correo de Córdoba llega por ahí (las LAN no se ven)
+correo_linux_ip_tailscale: 100.68.173.39
+
 # Unión al dominio de AD y buzones validados contra AD (una baja en AD corta el correo)
 correo_unir_a_ad: true
 correo_ad_dominio: "{{ dominio_ad }}"
@@ -67,22 +79,25 @@ correo_ad_netbios: "{{ netbios_ad }}"
 correo_dc_ip: "{{ hostvars['ben-cor-dc01'].ip_ficha }}"
 correo_ad_admin: Administrador   # Administrador del dominio en Windows es-ES
 
-# Buzones: uid de AD -> <uid>@litoralcafe.mx
+# Buzones: uid de AD -> <uid>@litoralcafe.mx. Solo personas de Córdoba (reparto por sitio, ADR 0003):
+# los demás buzones, ti@, postmaster@, dmarc@, abuse@ y monitoreo@ viven en el correo Linux (#47).
 correo_buzones:
   - turibe
 
-# Cuentas locales (no de AD) para servicios. La contraseña está en el vault, en la variable indicada.
-correo_cuentas_locales:
-  - { usuario: monitoreo, password_var: vault_correo_monitoreo_password }   # alertas de hq-xal-mon01 (#44)
+# Cuentas locales (no de AD), listas y alias. Vacíos por el reparto por sitio; el formato es
+#   correo_cuentas_locales: [{ usuario: x, password_var: vault_... }]
+#   correo_listas: { lista: [uid, ...] }     (solo aceptan correo autenticado)
+#   correo_alias: { alias: uid }
+correo_cuentas_locales: []
+correo_listas: {}
+correo_alias: {}
 
-# Listas de distribución -> buzones. Solo aceptan correo autenticado (nadie de fuera escribe a ti@).
-correo_listas:
-  ti: [turibe]
-
-# Alias -> buzón. dmarc@ recibe los informes de la política DMARC.
-correo_alias:
-  dmarc: turibe
-  postmaster: turibe
+# Lo que se quita del servidor si existe (lo que pasó al correo Linux y el rango abierto anterior)
+correo_retirar:
+  cuentas: [monitoreo]
+  listas: [ti]
+  alias: [dmarc, postmaster]
+  rangos: [Red interna RAIZ]
 
 # Relay de salida (vacío = entrega directa). Contraseña en vault_correo_relay_password.
 correo_relay_servidor: ""
@@ -94,4 +109,5 @@ correo_relay_rotar: false        # true: vuelve a enviar la contraseña del rela
 # litoralcafe.mx, que tapa sso., tienda., trazabilidad., etc. para quien use ese DNS.
 correo_dns_en_dc: false
 correo_dmarc: "v=DMARC1; p=quarantine; rua=mailto:dmarc@{{ correo_dominio }}"
-correo_spf: "v=spf1 mx -all"
+correo_spf: "v=spf1 mx ip4:{{ ip_ficha }} -all"   # el MX (Linux) y este servidor, que envía lo de Córdoba
+correo_mx_ip: "{{ hostvars['ben-coa-mail01'].ip_ficha }}"    # mail.litoralcafe.mx = ben-coa-mail01 (MX único)

@@ -13,7 +13,7 @@
   ansible.windows.win_powershell:
     parameters:
       Zona: "{{ correo_dominio }}"
-      IpMail: "{{ ip_ficha }}"
+      IpMail: "{{ correo_mx_ip }}"
       NombreSmtp: "{{ correo_nombre_smtp }}"
       Spf: "{{ correo_spf }}"
       Dkim: "v=DKIM1; k=rsa; p={{ correo_dkim_pem.stdout_lines | reject('match', '^-----') | join('') }}"

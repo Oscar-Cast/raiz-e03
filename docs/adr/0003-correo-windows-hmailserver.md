@@ -25,16 +25,21 @@ Usar **hMailServer 5.7.2** (código abierto, x64, versión estable de noviembre 
 (`gh api repos/hmailserver/hmailserver/releases/latest`). Al actualizar se toma de ahí y se revisa
 en el PR.
 
-## Convivencia con el correo Linux (#25) — propuesta a confirmar antes del #25
-Los dos servidores atienden `litoralcafe.mx`. Para que ninguno falle SPF ni pierda correo:
-- **MX:** `ben-coa-mail01` como principal (prioridad 10) y `ben-cor-mail01` como respaldo (20).
-- **SPF:** autoriza a los dos (`v=spf1 mx a:ben-cor-mail01... -all`, o sus IPs públicas). Con
-  `v=spf1 mx -all` y un solo MX, el otro servidor fallaría SPF.
-- **Buzones:** cada servidor guarda los de su sitio (Córdoba en Windows, el resto en Linux). El que
-  recibe correo para un buzón del otro sitio lo reenvía por la red interna (en hMailServer, una ruta
-  para esas direcciones; en Postfix, un transporte). La red interna puede entregar sin autenticarse
-  entre servidores, pero nunca hacer relay hacia fuera.
-- Se registra en `docs/registro-ficha.md` cuando el equipo lo confirme.
+## Convivencia con el correo Linux (#25/#47): reparto por sitio
+Decisión del orquestador (revisión del #47), a partir de la propuesta de este ADR:
+- **Un solo MX:** `mail.litoralcafe.mx` → ben-coa-mail01 (Linux), como dice la ficha 6.4.
+  ben-cor-mail01 **no** es MX de respaldo: hMailServer no puede reenviar de forma limpia "todo lo
+  que no es de Córdoba" dentro del mismo dominio (las rutas son por dominio completo y un catch-all
+  hacia una dirección del mismo dominio vuelve a caer aquí), así que un MX 20 perdería o rebotaría
+  correo de los demás sitios.
+- **Buzones:** ben-cor-mail01 solo tiene los de **Córdoba** (cuentas de AD). Los demás, `ti@`,
+  `postmaster@`, `dmarc@`, `abuse@` y la cuenta de envío `monitoreo@` viven en el correo Linux.
+- **Entrega:** el correo para Córdoba entra por el MX y Postfix lo reenvía aquí con STARTTLS. Solo
+  ben-coa-mail01 (su IP de la ficha y su IP de Tailscale) entrega sin autenticarse; el resto de
+  10.10.0.0/16 debe autenticarse para usar una dirección `@litoralcafe.mx`. Nadie hace relay hacia fuera.
+- **SPF:** `v=spf1 mx ip4:10.10.49.11 -all`: el MX y este servidor, que envía el correo de Córdoba.
+  Los dos firman con la misma llave DKIM (`raiz2026`).
+- Contrato único en `docs/contratos/correo.md`; registro en `docs/registro-ficha/u3-correo.md`.
 
 ## Alternativas consideradas
 - **Exchange Server SE**: pide 8 GB de RAM o más y licencia; no cabe en el laboratorio.
@@ -51,8 +56,8 @@ Los dos servidores atienden `litoralcafe.mx`. Para que ninguno falle SPF ni pier
 - **Riesgo de mantenimiento:** es un proyecto comunitario pequeño, con pocos mantenedores; tuvo años
   sin versiones y en 2026 publicó correcciones de seguridad importantes. Mitigación: versión fijada
   por hash, revisión de los releases en cada PR y monitoreo de su repositorio.
-- **Plan de salida:** si deja de recibir correcciones, los buzones pasan al correo Linux (#25), que
-  ya lee las mismas cuentas del directorio; los registros DNS (MX, SPF, DKIM con la misma llave del
+- **Plan de salida:** si deja de recibir correcciones, los buzones de Córdoba pasan al correo Linux
+  (#47), que ya es el MX y lee las mismas personas del directorio; los registros DNS (MX, SPF, DKIM con la misma llave del
   vault, DMARC) no cambian. Los mensajes guardados se migran por IMAP (por ejemplo, con `imapsync`).
 - La zona de laboratorio en el DC (`correo_dns_en_dc`) tapa los demás nombres públicos de
   `litoralcafe.mx` para quien use ese DNS; por eso está apagada por omisión.

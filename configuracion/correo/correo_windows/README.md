@@ -21,7 +21,8 @@ de U3: la factura a un cliente europeo llega a spam porque sale de un dominio pe
    - dominio `litoralcafe.mx` con firma **DKIM** (selector `raiz2026`, RSA SHA-256, relaxed/relaxed);
    - buzones de `correo_buzones` **autenticados contra AD** (`LITORAL\<uid>`): si la cuenta se
      deshabilita en AD, el buzón deja de aceptar inicio de sesión;
-   - alias `dmarc@` (informes de DMARC) y `postmaster@`;
+   - **solo buzones de Córdoba** (reparto por sitio, ADR 0003): `ti@`, `postmaster@`, `dmarc@`,
+     `abuse@` y `monitoreo@` viven en el correo Linux; `correo_retirar` los quita de aquí si existían;
    - relay de salida opcional (`correo_relay_*`; para enviar una contraseña rotada,
      `correo_relay_rotar: true`).
 6. Opcional (`correo_dns_en_dc: true`, solo laboratorio): crea la zona `litoralcafe.mx` en el DC con
@@ -31,9 +32,9 @@ de U3: la factura a un cliente europeo llega a spam porque sale de un dominio pe
 ## Registros DNS públicos que hay que publicar
 | Nombre | Tipo | Valor |
 |---|---|---|
-| `litoralcafe.mx` | MX | Ver ADR 0003 (convivencia con el correo Linux, #25) |
+| `litoralcafe.mx` | MX | `mail.litoralcafe.mx` → ben-coa-mail01 (MX único, ADR 0003) |
 | `mail.litoralcafe.mx` | A | IP pública del servidor de correo |
-| `litoralcafe.mx` | TXT | SPF que autorice a los dos servidores (ADR 0003) |
+| `litoralcafe.mx` | TXT | `v=spf1 mx ip4:10.10.49.11 -all` (el MX y este servidor) |
 | `raiz2026._domainkey.litoralcafe.mx` | TXT | `v=DKIM1; k=rsa; p=<llave pública>` |
 | `_dmarc.litoralcafe.mx` | TXT | `v=DMARC1; p=quarantine; rua=mailto:dmarc@litoralcafe.mx` |
 
