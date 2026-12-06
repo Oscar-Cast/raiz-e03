@@ -46,7 +46,9 @@ compra. Usa Authorization Code con PKCE S256 y el secreto de cada cliente (`vaul
   Los tokens viven en la tabla `sesiones` de PostgreSQL (tope de 8 h).
 - **Bajas:** cada 5 min (`SESION_REVALIDAR_S`) el portal renueva el token con el IdP. Si la cuenta se
   dio de baja, venció o su sesión se cerró en el IdP, el IdP lo rechaza y la sesión del portal se
-  borra. Una baja pierde el acceso en ≤ 5 min. Si el IdP no responde, la sesión tampoco se extiende.
+  borra. Si el IdP no responde, la sesión tampoco se extiende. Una baja en el LDAP pierde el acceso
+  en ≤ 7 min: hasta 2 min hasta que `bajas-keycloak.timer` de hq-xal-idp01 la deshabilita en el IdP
+  (#56) más hasta 5 min de revalidación del portal.
 - `extra_hosts` fija la IP de `hq-xal-idp01` al aplicar el rol: si cambia (p. ej. su IP de
   Tailscale), hay que volver a aplicar `make probar LIMITE=nube-app01`.
 - Como `ti` tiene MFA obligatorio, a quien sea de `ti` el IdP le pide el OTP.
