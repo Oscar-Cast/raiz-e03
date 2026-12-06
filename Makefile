@@ -9,7 +9,7 @@ ANSIBLE  := ansible-playbook -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAU
 .PHONY: ayuda deps ping lint probar aplicar vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar carga verificar-servicios
 
 ayuda: ## Muestra esta ayuda
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n",$$1,$$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-20s %s\n",$$1,$$2}'
 
 deps: ## Instala colecciones de Ansible
 	ansible-galaxy collection install -r requirements.yml
