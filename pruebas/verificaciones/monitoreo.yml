@@ -1,0 +1,35 @@
+---
+# Verificación funcional del monitoreo (U1, hq-xal-mon01) desde el nodo de control: Prometheus
+# está listo, sondea a todos los hosts del inventario y ninguno está caído (ping, SSH o agente).
+# La usa pruebas/verificar.yml (U8).
+- name: "Verificación funcional: monitoreo"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    prom: "http://{{ hostvars[groups['monitoreo'] | first].ansible_host }}:9090"
+  tasks:
+    - name: "Prometheus está listo"
+      ansible.builtin.uri:
+        url: "{{ prom }}/-/ready"
+
+    - name: "Prometheus sondea a todos los hosts del inventario"
+      ansible.builtin.uri:
+        url: "{{ prom }}/api/v1/query?query={{ 'count(probe_success{job=\"ping\"})' | urlencode }}"
+        return_content: true
+      register: sondeados
+      failed_when: >-
+        sondeados.json.data.result | length == 0
+        or sondeados.json.data.result[0].value[1] != groups['all'] | length | string
+
+    - name: "Consultar los sondeos y agentes caídos"
+      ansible.builtin.uri:
+        url: "{{ prom }}/api/v1/query?query={{ 'probe_success{job=~\"ping|ssh\"} == 0 or up{job=\"nodos\"} == 0' | urlencode }}"
+        return_content: true
+      register: caidos
+
+    - name: "Ningún host ni agente está caído"
+      ansible.builtin.assert:
+        that: caidos.json.data.result | length == 0
+        fail_msg: "Caídos: {% for r in caidos.json.data.result %}{{ r.metric.job }} {{ r.metric.instance }}; {% endfor %}"
+        quiet: true

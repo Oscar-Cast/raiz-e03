@@ -1,0 +1,22 @@
+---
+# Verificaciones funcionales de los servicios (U2 para U8, issue #28): después de una
+# reconstrucción (`make aplicar` desde cero) demuestran que cada servicio funciona, no solo que
+# Ansible terminó sin errores. Cada una se puede correr sola (pruebas/verificaciones/<servicio>.yml).
+#
+#   ansible-playbook pruebas/verificar.yml -e entorno=dev --vault-password-file .vault_pass
+#
+# Se agregan las de correo, LDAP e IdP cuando esos servicios entren a main.
+- name: Monitoreo (U1)
+  ansible.builtin.import_playbook: verificaciones/monitoreo.yml
+
+- name: NAS (U4)
+  ansible.builtin.import_playbook: verificaciones/nas.yml
+
+- name: Hipervisor y contenedor de prueba (U6)
+  ansible.builtin.import_playbook: hv-contenedor.yml
+
+- name: Active Directory (U5)
+  ansible.builtin.import_playbook: verificaciones/ad.yml
+
+- name: Portal de trazabilidad y tienda (U7)
+  ansible.builtin.import_playbook: verificaciones/portal.yml

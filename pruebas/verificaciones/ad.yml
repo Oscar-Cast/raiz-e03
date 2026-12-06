@@ -1,0 +1,32 @@
+---
+# Verificación funcional de Active Directory (ben-cor-dc01) desde el nodo de control, sin
+# credenciales: los puertos del DC responden y el rootDSE anuncia el dominio de la ficha.
+# La usan pruebas/carga-ad.yml y pruebas/verificar.yml (U8).
+- name: "Verificación funcional: Active Directory"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ad_host: "{{ hostvars[groups['ad'] | first].ansible_host }}"
+    ad_dn_esperado: "DC={{ dominio_ad.split('.') | join(',DC=') }}"
+  tasks:
+    - name: "LDAP (389), Kerberos (88) y SMB (445) aceptan conexiones"
+      ansible.builtin.wait_for:
+        host: "{{ ad_host }}"
+        port: "{{ item }}"
+        timeout: 10
+      loop: [389, 88, 445]
+
+    - name: "El rootDSE anuncia el dominio de la ficha"
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ playbook_dir }}/../carga/carga.py"
+          - ldap-uno
+          - --servidor
+          - "{{ ad_host }}"
+      register: rootdse
+      changed_when: false
+      failed_when: >-
+        rootdse.rc != 0
+        or (rootdse.stdout | from_json).defaultNamingContext != ad_dn_esperado

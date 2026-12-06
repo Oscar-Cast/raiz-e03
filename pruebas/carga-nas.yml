@@ -1,0 +1,111 @@
+---
+# U2 (#28): cuántos usuarios simultáneos aguanta el NAS (ben-coa-nas01) leyendo y guardando
+# archivos en el arreglo RAID 5.
+#   make carga SERVICIO=nas
+#   ansible-playbook pruebas/carga-nas.yml -e entorno=dev --vault-password-file .vault_pass
+#
+# Cada usuario es un proceso de fio que lee y escribe al azar bloques de 64 KiB (70 % lecturas) en
+# su propio archivo, sin caché (direct=1), en un directorio temporal del arreglo que se borra al
+# final. Mide el disco y el RAID, que es lo que se satura primero; no incluye la red ni SMB (las
+# cuentas de Samba llegan con el directorio). Método: docs/pruebas-carga/README.md y ADR 0009.
+- name: Verificación funcional antes de cargar
+  ansible.builtin.import_playbook: verificaciones/nas.yml
+
+- name: "Carga: NAS"
+  hosts: nas
+  gather_facts: false
+  vars:
+    carga_escalones: [1, 2, 4, 8, 16, 32, 64, 128]
+    carga_duracion: 20
+    carga_tamano: 16m                # por usuario; 128 usuarios = 2 GiB temporales
+    # Abrir un documento de 1 MiB son 16 bloques de 64 KiB: con 50 ms por bloque tarda menos de 1 s
+    carga_umbral_p95_ms: 50
+    carga_directorio: /srv/nas/.carga-u2
+  tasks:
+    - name: Instalar fio
+      ansible.builtin.apt:
+        name: fio
+        state: present
+
+    - name: Generar la carga
+      block:
+        - name: Directorio temporal en el arreglo
+          ansible.builtin.file:
+            path: "{{ carga_directorio }}"
+            state: directory
+            mode: "0700"
+
+        - name: Marcar el inicio de la carga
+          ansible.builtin.set_fact:
+            carga_inicio: "{{ now().timestamp() | int }}"
+
+        - name: "Leer y escribir con N usuarios a la vez, N = {{ carga_escalones | join(', ') }}"
+          ansible.builtin.command:
+            argv:
+              - fio
+              - --name=usuario
+              - "--directory={{ carga_directorio }}"
+              - --rw=randrw
+              - --rwmixread=70
+              - --bs=64k
+              - "--size={{ carga_tamano }}"
+              - "--numjobs={{ item }}"
+              - --time_based
+              - "--runtime={{ carga_duracion }}"
+              - --ioengine=psync
+              - --direct=1
+              - --group_reporting
+              - --output-format=json
+          loop: "{{ carga_escalones }}"
+          register: fio
+          changed_when: false
+      always:
+        - name: Borrar los archivos de la prueba
+          ansible.builtin.file:
+            path: "{{ carga_directorio }}"
+            state: absent
+
+    - name: Directorio temporal en el nodo de control
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: -carga
+      register: carga_tmp
+      delegate_to: localhost
+      become: false
+
+    - name: Traer los resultados de fio
+      ansible.builtin.copy:
+        content: "{{ item.stdout }}"
+        dest: "{{ carga_tmp.path }}/fio-{{ item.item }}.json"
+        mode: "0600"
+      loop: "{{ fio.results }}"
+      loop_control:
+        label: "{{ item.item }} usuarios"
+      delegate_to: localhost
+      become: false
+
+    - name: Pasar los resultados al formato común
+      ansible.builtin.command:
+        argv: "{{ [ansible_playbook_python, playbook_dir ~ '/carga/carga.py', 'fio',
+                  '--servicio', 'nas',
+                  '--objetivo', inventory_hostname ~ ' (RAID 5 en /srv/nas)',
+                  '--operacion', 'fio: lectura/escritura aleatoria de 64 KiB, 70 % lecturas, sin caché',
+                  '--origen', inventory_hostname,
+                  '--entorno', entorno,
+                  '--umbral-p95-ms', carga_umbral_p95_ms | string,
+                  '--salida', carga_tmp.path ~ '/corrida.json']
+                 + (carga_escalones | map('string') | map('regex_replace', '^(.*)$', carga_tmp.path ~ '/fio-\\1.json') | list) }}"
+      changed_when: false
+      delegate_to: localhost
+      become: false
+
+    - name: Informe
+      ansible.builtin.include_tasks: carga/informe.yml
+      vars:
+        carga_dir: "{{ playbook_dir }}/carga"
+        carga_json: "{{ carga_tmp.path }}/corrida.json"
+        carga_hosts: ["{{ inventory_hostname }}"]
+      args:
+        apply:
+          delegate_to: localhost
+          become: false

@@ -51,3 +51,4 @@ mismo PR que lo introduce.
 | Tamaño de VM de nube | `Standard_B2ats_v2` | El único x86 económico disponible en la suscripción (ADR 0002) |
 | Monitoreo en hq-xal-mon01 | Prometheus `:9090`, Alertmanager `:9093`, blackbox `:9115`; agente `node_exporter` `:9100/tcp` en todos los Linux | U1, ver ADR 0008 y `docs/contratos/monitoreo.md` |
 | Correo de alertas | De `monitoreo@litoralcafe.mx` a `ti@litoralcafe.mx` por SMTP 25 | U1: las alertas llegan al área de TI (buzón a cargo de U3) |
+| Pruebas de carga | Umbrales p95: portal 1 s, NAS 50 ms por bloque de 64 KiB, AD 500 ms; ≤ 1 % de errores. Resultados en `docs/pruebas-carga/`; archivos temporales en `/srv/nas/.carga-u2` (se borran al terminar) | U2, ver ADR 0009 |
