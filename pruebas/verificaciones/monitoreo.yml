@@ -1,16 +1,31 @@
 ---
-# Verificación funcional del monitoreo (U1, hq-xal-mon01) desde el nodo de control: Prometheus
-# está listo, sondea a todos los hosts del inventario y ninguno está caído (ping, SSH o agente).
-# La usa pruebas/verificar.yml (U8).
+# Verificación funcional del monitoreo (U1, hq-xal-mon01): Prometheus está listo, sondea a todos los
+# hosts del inventario y ninguno está caído (ping, SSH o agente); desde fuera solo se llega por
+# HTTPS con inicio de sesión. La usa pruebas/verificar.yml (U8).
+# Prometheus solo escucha en localhost de mon01 (ADR 0010), por eso las consultas corren en mon01.
 - name: "Verificación funcional: monitoreo"
-  hosts: localhost
-  connection: local
+  hosts: monitoreo
   gather_facts: false
   vars:
-    prom: "http://{{ hostvars[groups['monitoreo'] | first].ansible_host }}:9090"
+    prom: http://127.0.0.1:9090
+    emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
+    web: "{{ inventory_hostname ~ '.' ~ dominio_interno if entorno == 'final' else inventory_hostname }}"
   tasks:
     - name: Verificar monitoreo
       block:
+        # Sin esto, si mon01 no responde el rescue no se ejecuta (un host inalcanzable no es una
+        # falla) y el resumen de verificar.yml diría OK.
+        - name: "Comprobar si mon01 responde"
+          ansible.builtin.ping:
+          ignore_unreachable: true
+          register: alcanzable
+
+        - name: "mon01 responde por SSH"
+          ansible.builtin.assert:
+            that: not (alcanzable.unreachable | default(false))
+            fail_msg: "{{ inventory_hostname }} no responde: {{ alcanzable.msg | default('inalcanzable') }}"
+            quiet: true
+
         - name: "Prometheus está listo"
           ansible.builtin.uri:
             url: "{{ prom }}/-/ready"
@@ -35,6 +50,30 @@
             that: caidos.json.data.result | length == 0
             fail_msg: "Caídos: {% for r in caidos.json.data.result %}{{ r.metric.job }} {{ r.metric.instance }}; {% endfor %}"
             quiet: true
+
+        - name: "Prometheus (9090) no se alcanza sin pasar por el inicio de sesión"
+          ansible.builtin.wait_for:
+            host: "{{ ansible_host }}"
+            port: 9090
+            state: stopped
+            timeout: 5
+          delegate_to: localhost
+
+        # Con el nombre del callback (con 127.0.0.1 mod_auth_openidc da 500 por las cookies) y
+        # Accept: text/html (si no, responde 401 en lugar de mandar al IdP).
+        - name: "Sin sesión, el 443 manda al IdP (cliente monitoreo, PKCE S256)"
+          ansible.builtin.command:
+            argv: [curl, --silent, --show-error, --output, /dev/null, --write-out, "%{http_code} %{redirect_url}",
+                   --cacert, /etc/ssl/monitoreo/web.crt, --resolve, "{{ web }}:443:127.0.0.1",
+                   --header, "Accept: text/html", "https://{{ web }}/"]
+          register: login
+          changed_when: false
+          failed_when: >-
+            login.rc != 0
+            or login.stdout.split(' ')[0] != '302'
+            or not login.stdout.split(' ', 1)[1].startswith(emisor ~ '/protocol/openid-connect/auth')
+            or 'client_id=monitoreo' not in login.stdout
+            or 'code_challenge_method=S256' not in login.stdout
       rescue:
         - name: Anotar la falla
           ansible.builtin.set_fact:

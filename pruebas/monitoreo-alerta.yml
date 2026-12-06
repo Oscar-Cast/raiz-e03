@@ -17,13 +17,13 @@
     prom: http://127.0.0.1:9090/api/v1/query
     am: http://127.0.0.1:9093/api/v2/alerts
   tasks:
-    - name: "Fase 0: Alertmanager (9093/9094) y blackbox (9115) no se alcanzan desde fuera de mon01"
+    - name: "Fase 0: Prometheus (9090), Alertmanager (9093/9094) y blackbox (9115) no se alcanzan desde fuera de mon01"
       ansible.builtin.wait_for:
         host: "{{ ansible_host }}"
         port: "{{ item }}"
         state: stopped
         timeout: 5
-      loop: [9093, 9094, 9115]
+      loop: [9090, 9093, 9094, 9115]
       delegate_to: localhost
 
     - name: "Fase 0: solo mon01 alcanza el 9100 de la víctima {{ victima }}"

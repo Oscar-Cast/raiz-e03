@@ -4,23 +4,30 @@
 # Espera `carga_json` (ruta de la corrida en el formato común de carga.py). Opcional:
 # `carga_hosts` (hosts Linux con node_exporter) y `carga_inicio` (epoch del inicio de la carga) para
 # anotar cuánta CPU usaron según el monitoreo (U1). Si el monitoreo no responde, se omite.
+# Prometheus solo escucha en localhost de mon01 (ADR 0010): la consulta se hace desde mon01. Se fijan
+# ansible_host y la conexión del host delegado (si no, valdrían los de localhost: dirección y
+# `connection: local` del play).
 - name: Consultar al monitoreo la CPU usada durante la carga
   when: carga_hosts is defined
   vars:
-    prom: "http://{{ hostvars[groups['monitoreo'] | first].ansible_host }}:9090/api/v1/query"
+    mon: "{{ groups['monitoreo'] | first }}"
+    ansible_host: "{{ hostvars[mon].ip_ficha if entorno in ['lan', 'final'] else mon ~ tailnet_sufijo }}"
+    ansible_connection: ssh
     filtro: 'instance=~"{{ carga_hosts | join("|") }}"'
     rango: "{{ (now().timestamp() | int) - (carga_inicio | int) + 60 }}"
   ansible.builtin.uri:
-    url: "{{ prom }}?query={{ item | urlencode }}"
+    url: "http://127.0.0.1:9090/api/v1/query?query={{ item | urlencode }}"
     return_content: true
+  delegate_to: "{{ mon }}"
   loop:
     - 'max by (instance) (max_over_time(sum by (instance) (rate(node_cpu_seconds_total{mode!="idle",{{ filtro }}}[1m]))[{{ rango }}s:15s]))'
     - 'count by (instance) (node_cpu_seconds_total{mode="idle",{{ filtro }}})'
   register: cpu
   failed_when: false
+  ignore_unreachable: true
 
 - name: Resumir la CPU por host
-  when: carga_hosts is defined and cpu.results | map(attribute='status') | unique == [200]
+  when: carga_hosts is defined and cpu.results | map(attribute='status', default=0) | unique == [200]
   ansible.builtin.set_fact:
     carga_recursos: >-
       {%- set salida = {} -%}

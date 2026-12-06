@@ -26,7 +26,7 @@
   ansible.builtin.set_fact:
     mon_reglas_firewall: >-
       {{ [{'nombre': 'metricas', 'puerto': mon_puerto_node, 'origen': mon_origen_metricas}]
-         + ([{'nombre': 'web', 'puerto': mon_puerto_prometheus, 'origen': mon_acceso_web}]
+         + ([{'nombre': 'web', 'puerto': mon_puerto_web, 'origen': mon_acceso_web}]
             if inventory_hostname == mon_servidor else []) }}
 
 - name: Al arrancar, nftables carga /etc/nftables.d
