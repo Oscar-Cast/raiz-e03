@@ -1,0 +1,11 @@
+---
+# Portal de trazabilidad y tienda (U7) en nube-app01, en contenedor.
+portal_dir: /opt/portal
+portal_fuente: "{{ playbook_dir }}/../contenedores/portal/"   # imagen y código en contenedores/
+portal_puerto: 80                                             # se publica solo por Tailscale (ADR 0002)
+
+# Base de datos: el primer host del grupo `db` (nube-db01), por su IP privada de la VNet
+portal_db_host: "{{ hostvars[groups['db'][0]].ip_ficha }}"
+portal_db_nombre: trazabilidad
+portal_db_usuario: portal
+portal_db_password: "{{ vault_db_password }}"

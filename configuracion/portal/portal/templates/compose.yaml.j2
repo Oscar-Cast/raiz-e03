@@ -1,0 +1,14 @@
+# Administrado por Ansible (rol portal). Fuente: contenedores/portal/
+name: portal
+services:
+  portal:
+    build: ./fuente
+    image: raiz/portal:local
+    env_file: portal.env
+    ports:
+      - "{{ portal_puerto }}:8080"
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m

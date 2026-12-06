@@ -40,6 +40,9 @@ mismo PR que lo introduce.
 | Expiración de temporales en AD | `accountExpires` = 1 de marzo 00:00 de la temporada en curso | Implementa "expiran a fin de febrero" de la ficha |
 | Hipervisor de hq-xal-hv01 | Proxmox VE 9.3, consola web `https://hq-xal-hv01:8006`, almacenamiento `local` (plantillas) y `local-lvm` (discos) | U6, ver ADR 0005 |
 | Contenedor de prueba U6 | `hq-xal-srv01`, LXC vmid 100 en hq-xal-hv01, Debian 13, puente `vmbr0`: DHCP en `dev`, 10.10.1.15/16 fija en `lan` y `final` | Verificación del issue #29; nombre con la función `srv` de la ficha 6.2 |
+| Base de datos del portal | PostgreSQL 17 en nube-db01: base `trazabilidad`, usuario `portal` (`vault_db_password`), solo `hostssl` desde el grupo `app` | Rol `trazabilidad_db` (U7) |
+| Portal y tienda | Contenedor `raiz/portal:local` en nube-app01, puerto 80; rutas `/trazabilidad`, `/api/lotes/<código>`, `/tienda`, `/salud` | Rol `portal` (U7); solo por Tailscale (ADR 0002) |
+| Códigos de lote | `LC-<SITIO>-<AAAA>-<nnn>` (p. ej. `LC-HUA-2026-001`) | Formato de los datos de demostración del portal |
 | Proveedor de nube | Azure for Students, región `northcentralus` | Ficha 6.6 deja el proveedor libre (ver ADR 0002) |
 | Grupo de recursos | `raiz-e03-nube-rg` | Contenedor de todos los recursos NUBE |
 | Red virtual | `raiz-e03-nube-vnet` (10.20.0.0/16); subredes `raiz-e03-nube-snet-{app,datos,gestion}` | Ficha 6.3 |
