@@ -6,7 +6,7 @@ PLAYBOOK := configuracion/site.yml
 VAULT    := $(if $(wildcard .vault_pass),--vault-password-file .vault_pass,--ask-vault-pass)
 ANSIBLE  := ansible-playbook -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT)
 
-.PHONY: ayuda deps ping lint probar aplicar vault-crear vault-editar nube-plan nube-aplicar nube-destruir verificar
+.PHONY: ayuda deps ping lint probar aplicar vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar
 
 ayuda: ## Muestra esta ayuda
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n",$$1,$$2}'
@@ -38,11 +38,17 @@ vault-crear: ## Crea el archivo cifrado de secretos
 vault-editar: ## Edita los secretos
 	ansible-vault edit inventario/group_vars/all/vault.yml $(VAULT)
 
+# La suscripción sale de la sesión de `az login`; no se guarda en el repo.
+NUBE := cd aprovisionamiento/nube && export ARM_SUBSCRIPTION_ID="$$(az account show --query id -o tsv)"
+
 nube-plan: ## Terraform plan de la nube
-	cd aprovisionamiento/nube && terraform init && terraform plan -var equipo=$(EQUIPO)
+	$(NUBE) && terraform init && terraform plan -var equipo=$(EQUIPO)
 
 nube-aplicar: ## Terraform apply de la nube
-	cd aprovisionamiento/nube && terraform apply -var equipo=$(EQUIPO)
+	$(NUBE) && terraform apply -var equipo=$(EQUIPO)
+
+nube-tailscale: ## Une las VMs de nube a la tailnet (login interactivo, sin authkey)
+	$(NUBE) && ./unir-tailscale.sh
 
 nube-destruir: ## Destruye los recursos de nube
-	cd aprovisionamiento/nube && terraform destroy -var equipo=$(EQUIPO)
+	$(NUBE) && terraform destroy -var equipo=$(EQUIPO)

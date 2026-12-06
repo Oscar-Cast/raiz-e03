@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titulo %}Tienda · Litoral Café{% endblock %}
+{% block contenido %}
+<h1>Tienda en línea</h1>
+<table>
+  <thead><tr><th>Café</th><th>Presentación</th><th>Precio</th><th>Existencias</th><th>Lote</th></tr></thead>
+  <tbody>
+  {% for p in productos %}
+    <tr>
+      <td>{{ p.nombre }}</td>
+      <td>{{ p.presentacion }}</td>
+      <td>${{ '%.2f' | format(p.precio_mxn) }} MXN</td>
+      <td>{% if p.existencias > 0 %}{{ p.existencias }}{% else %}<span class="agotado">Agotado</span>{% endif %}</td>
+      <td>{% if p.lote %}<a href="/trazabilidad/lote/{{ p.lote }}">{{ p.lote }}</a>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
