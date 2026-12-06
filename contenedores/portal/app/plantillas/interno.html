@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Trazabilidad interna · Litoral Café{% endblock %}
+{% block contenido %}
+<h1>Trazabilidad interna</h1>
+<p>Sesión de {{ usuario.nombre }} ({{ usuario.uid }}) · grupos: {{ usuario.grupos | join(", ") or "ninguno" }}</p>
+<table>
+  <thead><tr><th>Lote</th><th>Sitio</th><th>Finca</th><th>Cosecha</th><th>Peso (kg)</th><th>Estado</th><th>Eventos</th><th>Último evento</th></tr></thead>
+  <tbody>
+  {% for l in lotes %}
+    <tr>
+      <td><a href="/trazabilidad/lote/{{ l.codigo }}">{{ l.codigo }}</a></td>
+      <td>{{ l.sitio }}</td><td>{{ l.finca }}</td><td>{{ l.fecha_cosecha }}</td><td>{{ l.peso_kg }}</td>
+      <td>{{ l.estado }}</td><td>{{ l.eventos }}</td><td>{{ l.ultimo or "—" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
