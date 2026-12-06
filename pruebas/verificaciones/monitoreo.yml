@@ -1,13 +1,14 @@
 ---
-# Verificación funcional del monitoreo (U1, hq-xal-mon01) desde el nodo de control: Prometheus
-# está listo, sondea a todos los hosts del inventario y ninguno está caído (ping, SSH o agente).
-# La usa pruebas/verificar.yml (U8).
+# Verificación funcional del monitoreo (U1, hq-xal-mon01): Prometheus está listo, sondea a todos los
+# hosts del inventario y ninguno está caído (ping, SSH o agente); desde fuera solo se llega por
+# HTTPS con inicio de sesión. La usa pruebas/verificar.yml (U8).
+# Prometheus solo escucha en localhost de mon01 (ADR 0010), por eso las consultas corren en mon01.
 - name: "Verificación funcional: monitoreo"
-  hosts: localhost
-  connection: local
+  hosts: monitoreo
   gather_facts: false
   vars:
-    prom: "http://{{ hostvars[groups['monitoreo'] | first].ansible_host }}:9090"
+    prom: http://127.0.0.1:9090
+    emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
   tasks:
     - name: Verificar monitoreo
       block:
@@ -35,6 +36,30 @@
             that: caidos.json.data.result | length == 0
             fail_msg: "Caídos: {% for r in caidos.json.data.result %}{{ r.metric.job }} {{ r.metric.instance }}; {% endfor %}"
             quiet: true
+
+        - name: "Prometheus (9090) no se alcanza sin pasar por el inicio de sesión"
+          ansible.builtin.wait_for:
+            host: "{{ ansible_host }}"
+            port: 9090
+            state: stopped
+            timeout: 5
+          delegate_to: localhost
+
+        # Accept: text/html porque mod_auth_openidc responde 401 (no 302) a lo que no parece navegador
+        - name: "Sin sesión, el 443 manda al IdP (cliente monitoreo, PKCE S256)"
+          ansible.builtin.uri:
+            url: https://127.0.0.1/
+            ca_path: /etc/ssl/monitoreo/web.crt
+            headers:
+              Accept: text/html
+            follow_redirects: none
+            status_code: 302
+          register: login
+          failed_when: >-
+            login.status != 302
+            or not login.location.startswith(emisor ~ '/protocol/openid-connect/auth')
+            or 'client_id=monitoreo' not in login.location
+            or 'code_challenge_method=S256' not in login.location
       rescue:
         - name: Anotar la falla
           ansible.builtin.set_fact:

@@ -33,15 +33,18 @@ demás. Sin secretos.
 | De quién | Qué | Estado |
 |---|---|---|
 | Correo (U3, Fátima) | Cuenta de servicio **`monitoreo@litoralcafe.mx`** para enviar por el 587 con STARTTLS, y **`ti@litoralcafe.mx`** (grupo `ti` del LDAP) que reciba las alertas | Listo (#47, ver `docs/contratos/correo.md`) |
-| IdP (U5, Fátima) | Cliente OIDC `monitoreo` para el login de Grafana (`vault_oidc_monitoreo_secret`) | Pendiente (#24/#42) |
+| IdP (U5, Fátima) | Cliente OIDC `monitoreo` (`vault_oidc_monitoreo_secret`) con callback `https://hq-xal-mon01.int.litoralcafe.mx/oauth2/callback` y, en el laboratorio, `https://hq-xal-mon01/oauth2/callback` (ADR 0010) | Pedido a Fátima: fijar el callback (hoy `/*`) y el origen de laboratorio |
 
 Servidor de envío: `mail.litoralcafe.mx:587` (ben-coa-mail01; en `dev` se llega por Tailscale) con
 STARTTLS obligatorio y la cuenta `monitoreo@` (`vault_correo_monitoreo_password`). El certificado
 del correo se valida con el nombre `mail.litoralcafe.mx`.
 
 ## Dónde ver el estado
-- Prometheus: `http://hq-xal-mon01:9090` (consultas, *Status → Targets* y la pestaña *Alerts*).
-  El firewall de mon01 solo lo abre a las subredes de gestión, a `hq-xal-ctl01` y a la tailnet
-  del equipo; aún no tiene login.
+- Prometheus: `https://hq-xal-mon01/` en el laboratorio (`https://hq-xal-mon01.int.litoralcafe.mx/`
+  en `final`): consultas, *Status → Targets* y la pestaña *Alerts*. Pide iniciar sesión en el IdP
+  con una cuenta del grupo `ti` (con OTP). El firewall de mon01 solo abre el 443 a las subredes de
+  gestión, a `hq-xal-ctl01` y a la tailnet del equipo; el 9090 solo escucha en localhost de mon01,
+  así que los playbooks que consultan Prometheus deben correr la consulta en mon01
+  (`http://127.0.0.1:9090`).
 - Alertmanager: solo escucha en localhost de mon01. Se abre con un túnel:
   `ssh -L 9093:127.0.0.1:9093 hq-xal-mon01` → `http://localhost:9093`.
