@@ -35,7 +35,8 @@
       ansible.builtin.fail:
         msg: >-
           El cliente de servicio {{ idp_cliente_ansible }} no puede usar la API de administración
-          (token: {{ idp_token_ansible.status }}, API: {{ idp_api_ansible.status | default('sin token') }}). Crea el cliente de rescate {{ idp_rescate_cliente }}
+          (token: {{ idp_token_ansible.status }}, API: {{ idp_api_ansible.status | default('sin token') }}).
+          Crea el cliente de rescate {{ idp_rescate_cliente }}
           con "kc.sh bootstrap-admin service" y vuelve a correr con -e idp_rescate_secreto=...
           (plan B en configuracion/directorio/idp/README.md).
       when: idp_rescate_secreto is not defined
