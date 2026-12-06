@@ -2,9 +2,11 @@
 # Agente de métricas y firewall de los puertos del monitoreo (ver docs/adr/0008-monitoreo-prometheus.md).
 mon_servidor: "{{ groups['monitoreo'] | first }}"
 mon_puerto_node: 9100
-mon_puerto_prometheus: 9090
+# HTTPS con inicio de sesión delante de Prometheus (ADR 0010). Prometheus (9090) solo escucha en
+# localhost de mon01, así que no necesita regla.
+mon_puerto_web: 443
 
-# Quién puede abrir la interfaz web de Prometheus (9090) en el servidor de monitoreo:
+# Quién puede llegar al 443 del servidor de monitoreo (además hay que iniciar sesión y ser de `ti`):
 # las subredes de gestión de cada sitio, hq-xal-ctl01 y la tailnet del equipo (IPv4 e IPv6).
 mon_acceso_web: >-
   {{ (sitios.values() | map(attribute='gestion') | list)

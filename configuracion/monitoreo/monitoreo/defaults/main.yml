@@ -5,9 +5,10 @@ mon_retencion: 30d
 mon_retencion_tamano: 2GB     # tope en disco: se borra lo más viejo aunque no tenga 30 días
 mon_intervalo: 30s
 
-# Alertmanager y blackbox solo escuchan en localhost (los usa Prometheus en la misma VM).
-# Prometheus (9090) escucha en todas las interfaces y lo protege el firewall del rol
-# monitoreo_agente (variable mon_acceso_web).
+# Prometheus, Alertmanager y blackbox solo escuchan en localhost. A Prometheus se entra desde fuera
+# por HTTPS (443) con inicio de sesión (ver "Inicio de sesión" al final y ADR 0010); el 443 lo
+# limita además el firewall del rol monitoreo_agente (variable mon_acceso_web).
+mon_escucha_prometheus: 127.0.0.1:9090
 mon_escucha_alertmanager: 127.0.0.1:9093
 mon_escucha_blackbox: 127.0.0.1:9115
 
@@ -31,8 +32,44 @@ mon_servicios_web:
 mon_caido_tras: 2m           # tiempo sin responder antes de alertar
 mon_disco_libre_min: 0.15     # alerta si queda menos del 15 % libre
 
-# Alertas por correo (U3). El buzón lo crea el dueño del correo: ver docs/contratos/monitoreo.md
+# Alertas por correo (U3, contrato en docs/contratos/correo.md): se envían por el 587 del correo
+# Linux (ben-coa-mail01, MX de mail.litoralcafe.mx) con STARTTLS obligatorio y la cuenta de servicio
+# monitoreo@ del LDAP. ti@ es el grupo `ti` del directorio.
 mon_alertas_para: "ti@{{ dominio_publico }}"
 mon_alertas_de: "monitoreo@{{ dominio_publico }}"
-mon_smtp_servidor: "{{ hostvars['ben-cor-mail01'].ansible_host }}:25"
-mon_smtp_tls: false           # hMailServer aún no tiene certificado (ver revisión del PR #36)
+mon_smtp_host: ben-coa-mail01
+mon_smtp_servidor: "{{ hostvars[mon_smtp_host].ansible_host }}:587"
+mon_smtp_usuario: "{{ mon_alertas_de }}"
+mon_smtp_password: "{{ vault_correo_monitoreo_password }}"
+# Nombre que se valida en el certificado (está en su SAN, con cualquier dirección que se use para
+# llegar: IP de la ficha en lan/final o nombre de Tailscale en dev). El certificado es autofirmado:
+# el rol lo copia del servidor de correo y lo usa como CA; nunca se desactiva la verificación.
+mon_smtp_nombre_tls: "mail.{{ dominio_publico }}"
+mon_smtp_ca_origen: /etc/ssl/correo/mail.crt
+mon_smtp_ca: /etc/prometheus/correo-ca.crt
+
+# Inicio de sesión (ADR 0010, contrato docs/contratos/oidc.md): Apache con mod_auth_openidc delante
+# de Prometheus, cliente OIDC `monitoreo` del IdP. Solo entran los miembros de `ti` (el IdP les pide
+# el OTP). En `final` el nombre es el FQDN interno; en el laboratorio el nombre corto, que en `dev`
+# resuelve MagicDNS de Tailscale (igual que el portal usa http://nube-app01).
+mon_web_nombre: "{{ inventory_hostname ~ '.' ~ dominio_interno if entorno == 'final' else inventory_hostname }}"
+mon_web_url: "https://{{ mon_web_nombre }}"
+mon_web_cert: /etc/ssl/monitoreo/web.crt
+mon_web_llave: /etc/ssl/monitoreo/web.key
+mon_oidc_emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
+mon_oidc_cliente: monitoreo
+mon_oidc_secreto: "{{ vault_oidc_monitoreo_secret }}"
+mon_oidc_callback: /oauth2/callback      # ruta exacta registrada en el IdP
+mon_oidc_grupo: ti
+# Clave con la que Apache cifra la cookie de sesión: se genera una vez en mon01, no va en el repo.
+mon_oidc_clave: /etc/apache2/oidc.clave
+# El certificado del IdP es autofirmado: se copia de hq-xal-idp01 y se usa como CA.
+mon_idp_host: "{{ groups['idp'] | first }}"
+mon_idp_ca_origen: /opt/keycloak/certs/tls.crt
+mon_idp_ca: /etc/apache2/idp-ca.crt
+# Bajas: el token de acceso de Keycloak dura 300 s. Se renueva cuando le quedan menos de 240 s, o sea
+# cada minuto; si el IdP rechaza la renovación (cuenta dada de baja, temporal vencida o sesión cerrada
+# en el IdP), la sesión de Apache se descarta y se vuelve a pedir el inicio de sesión.
+mon_oidc_renovar_s: 240
+mon_sesion_inactiva_s: 1800              # 30 min sin usarla
+mon_sesion_max_s: 28800                  # 8 h como máximo

@@ -7,8 +7,8 @@ se entera de las fallas cuando alguien se queja). Decisión en
 
 ## Qué hace
 1. Instala **Prometheus**, **Alertmanager** y **blackbox exporter** de Debian 13 (sin
-   repositorios externos). Retención de 30 días con tope de 2 GB. Alertmanager y blackbox
-   escuchan solo en `127.0.0.1` (Alertmanager sin puerto de clúster).
+   repositorios externos). Retención de 30 días con tope de 2 GB. Prometheus, Alertmanager y
+   blackbox escuchan solo en `127.0.0.1` (Alertmanager sin puerto de clúster).
 2. **Genera los objetivos desde el inventario** (`/etc/prometheus/objetivos/`):
    - `todos.yml`: los 12 hosts → ping (ICMP) y banner SSH, sin agente;
    - `linux.yml`: los hosts Linux → `node_exporter` en el 9100.
@@ -27,8 +27,21 @@ se entera de las fallas cuando alguien se queja). Decisión en
    | `MonitoreoDegradado` | Prometheus, Alertmanager o blackbox no responden por 2 min | crítica |
    | `SinSondeos` | no hay resultados de ping por 5 min (el monitoreo está ciego) | crítica |
    | `Watchdog` | siempre activa; prueba que la cadena funciona (no manda correo) | ninguna |
-5. **Alertmanager** manda las alertas (y su resolución) a `ti@litoralcafe.mx` por SMTP
-   (validado con `amtool check-config`).
+5. **Alertmanager** manda las alertas (y su resolución) a `ti@litoralcafe.mx` por el **587 de
+   ben-coa-mail01** (`mail.litoralcafe.mx`) con **STARTTLS obligatorio** y la cuenta de servicio
+   `monitoreo@litoralcafe.mx` del LDAP (validado con `amtool check-config`). El certificado del
+   correo es autofirmado: el rol lo copia del servidor (`/etc/prometheus/correo-ca.crt`) y lo usa
+   como CA, validando el nombre `mail.litoralcafe.mx`; nunca se desactiva la verificación.
+6. **Inicio de sesión** ([ADR 0010](../../../docs/adr/0010-login-monitoreo.md), `tasks/login.yml`):
+   **Apache** sirve HTTPS en el **443** y, con **mod_auth_openidc** (los dos de Debian main), solo
+   deja pasar a Prometheus a quien inicie sesión en el IdP con el cliente OIDC **`monitoreo`** y
+   sea del grupo **`ti`** (el IdP le pide el OTP). Authorization Code con PKCE S256; callback
+   `<url>/oauth2/callback`. El certificado del IdP es autofirmado: el rol lo copia de
+   hq-xal-idp01 (`/etc/apache2/idp-ca.crt`) y lo usa como CA, y fija `sso.litoralcafe.mx` en
+   `/etc/hosts` a la dirección con la que mon01 llega a idp01. **Bajas:** el token se renueva
+   cada minuto; si el IdP lo rechaza (baja, temporal vencida o sesión cerrada), Apache descarta
+   la sesión y vuelve a pedir el inicio de sesión. La sesión dura como máximo 8 h y se cae tras
+   30 min sin uso. Al final el rol comprueba que, sin sesión, el 443 manda al IdP con PKCE S256.
 
 El rol `monitoreo_agente` instala y activa `prometheus-node-exporter`; en `site.yml` corre para el
 grupo `linux`, antes del play de monitoreo. También pone el **firewall de los puertos del
@@ -36,8 +49,8 @@ monitoreo** con una tabla nftables propia (`inet raiz_monitoreo`, en
 `/etc/nftables.d/raiz-monitoreo.nft`) que solo filtra esos puertos y no toca otras reglas:
 - en todos los Linux, el **9100** solo acepta conexiones de mon01 (su IP de la ficha y sus IP de
   Tailscale);
-- en mon01, el **9090** solo acepta las subredes de gestión, `hq-xal-ctl01` y la tailnet
-  (`mon_acceso_web`).
+- en mon01, el **443** solo acepta las subredes de gestión, `hq-xal-ctl01` y la tailnet
+  (`mon_acceso_web`); además hay que iniciar sesión.
 
 `nftables.service` queda habilitado para el arranque pero el rol nunca lo reinicia (su
 `/etc/nftables.conf` hace `flush ruleset` y borraría las reglas de Docker o Tailscale); solo
@@ -51,10 +64,19 @@ recarga su propia tabla con `nft -f`.
 | `mon_servicios_web` | portal-trazabilidad en `http://nube-app01/salud` |
 | `mon_caido_tras` / `mon_disco_libre_min` | `2m` / `0.15` |
 | `mon_alertas_para` / `mon_alertas_de` | `ti@litoralcafe.mx` / `monitoreo@litoralcafe.mx` |
-| `mon_smtp_servidor` / `mon_smtp_tls` | `ben-cor-mail01:25` / `false` |
+| `mon_smtp_host` / `mon_smtp_servidor` | `ben-coa-mail01` / `<su ansible_host>:587` |
+| `mon_smtp_usuario` / `mon_smtp_nombre_tls` | `monitoreo@litoralcafe.mx` / `mail.litoralcafe.mx` |
+| `mon_web_url` | `https://hq-xal-mon01.int.litoralcafe.mx` en `final`; `https://hq-xal-mon01` en el laboratorio |
+| `mon_oidc_cliente` / `mon_oidc_callback` / `mon_oidc_grupo` | `monitoreo` / `/oauth2/callback` / `ti` |
+| `mon_oidc_renovar_s` / `mon_sesion_inactiva_s` / `mon_sesion_max_s` | `240` / `1800` / `28800` |
 
 ## Secretos
-Ninguno por ahora. El login OIDC de Grafana usará `vault_oidc_monitoreo_secret` (#24).
+- `vault_correo_monitoreo_password`: contraseña de `monitoreo@` para el 587. Queda en
+  `/etc/prometheus/alertmanager.yml` (0640 root:prometheus) y la plantilla no se muestra con `--diff`.
+- `vault_oidc_monitoreo_secret`: secreto del cliente OIDC `monitoreo`. Queda en
+  `/etc/apache2/sites-available/monitoreo.conf` (0600 root) y la plantilla no se muestra con `--diff`.
+- La clave que cifra la cookie de sesión se genera una vez en mon01 (`/etc/apache2/oidc.clave`, 0600)
+  y no está en el repositorio.
 
 ## Probar
 ```
@@ -68,7 +90,17 @@ ansible-playbook pruebas/monitoreo-alerta.yml -e victima=ben-coa-srv01
 (Agrega `-e entorno=dev --vault-password-file .vault_pass` si trabajas por Tailscale.)
 
 ## Dónde ver el estado
-- **Prometheus**: `http://hq-xal-mon01:9090`, solo desde gestión, ctl01 y la tailnet (firewall).
-  No tiene login todavía (llega con Grafana + OIDC, #24); la pestaña *Alerts* muestra las alertas.
+- **Prometheus**: `https://hq-xal-mon01/` en el laboratorio (`https://hq-xal-mon01.int.litoralcafe.mx/`
+  en `final`), solo desde gestión, ctl01 y la tailnet, con una cuenta del grupo `ti`. La pestaña
+  *Alerts* muestra las alertas. Para cerrar la sesión:
+  `https://hq-xal-mon01/oauth2/callback?logout=https%3A%2F%2Fhq-xal-mon01%2F`.
+  Desde el navegador hay que agregar al archivo `hosts` de la laptop (y aceptar los certificados
+  autofirmados de idp01 y de mon01):
+  | Entorno | Entradas en `hosts` |
+  |---|---|
+  | `dev` (Tailscale) | `<IP de Tailscale de hq-xal-idp01>  sso.litoralcafe.mx` (`hq-xal-mon01` lo resuelve MagicDNS) |
+  | `lan` (sin MagicDNS) | `10.10.1.11  hq-xal-mon01` y `10.10.1.13  sso.litoralcafe.mx` |
+  | `final` | `10.10.1.11  hq-xal-mon01.int.litoralcafe.mx` y `10.10.1.13  sso.litoralcafe.mx`, mientras no estén en el DNS interno |
+- Las consultas desde Ansible (pruebas) se hacen en mon01 contra `http://127.0.0.1:9090`.
 - **Alertmanager** solo escucha en localhost de mon01. Para verlo o crear un silencio:
   `ssh -L 9093:127.0.0.1:9093 hq-xal-mon01` y abrir `http://localhost:9093`.

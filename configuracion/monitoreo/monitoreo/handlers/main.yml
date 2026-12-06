@@ -18,3 +18,15 @@
   ansible.builtin.service:
     name: prometheus-blackbox-exporter
     state: restarted
+
+# Primero se valida toda la configuración de Apache: si falla, no se recarga (sigue la anterior).
+- name: Validar apache
+  ansible.builtin.command: apache2ctl configtest
+  changed_when: false
+  listen: Recargar apache
+
+- name: Recargar apache (servicio)
+  ansible.builtin.service:
+    name: apache2
+    state: reloaded
+  listen: Recargar apache

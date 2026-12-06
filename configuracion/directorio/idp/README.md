@@ -26,9 +26,13 @@ federado con el directorio LDAP `dc=litoralcafe,dc=mx` (#23). Ver ADR 0006.
      rol**; `admin-cli` sin contraseña directa;
    - 4 clientes OIDC confidenciales con PKCE S256, sin direct grant, con el scope **`groups`**
      (claim `groups` en `id_token`, `access_token` y `userinfo`).
-8. **Bajas**: lee del LDAP las cuentas bloqueadas (`pwdAccountLockedTime`) o vencidas (`pwdEndTime`),
-   las **deshabilita en Keycloak y cierra sus sesiones**. Una sola fuente de verdad: el LDAP. Además,
-   el LDAP ya rechaza su contraseña (ppolicy).
+8. **Bajas**: `bajas-keycloak.timer` lee del LDAP **cada 2 min** (`idp_bajas_minutos`) las cuentas dadas
+   de baja (`pwdAccountLockedTime=000001010000Z`) o vencidas (`pwdEndTime`), las **deshabilita en Keycloak
+   y cierra sus sesiones**, sin que nadie corra Ansible. El rol lo aplica también en cada corrida. Una
+   sola fuente de verdad: el LDAP, que además ya rechaza su contraseña (ppolicy).
+   - Usa el cliente `raiz-bajas`, que solo puede gestionar usuarios de `litoralcafe` (`manage-users`). Su
+     secreto se genera en el host (`/etc/keycloak/bajas.secreto`, 0600).
+   - Ver qué hizo: `journalctl -u bajas-keycloak`. Aplicar ya: `systemctl start bajas-keycloak`.
 9. Respaldo diario de `/opt/keycloak/data` (03:30, 7 días) en `/var/backups/keycloak`.
 
 ## Administrar desde la consola
@@ -39,7 +43,7 @@ hq-xal-idp01). El usuario `admin` configura su OTP en el primer inicio de sesió
 | Variable | Por omisión |
 |---|---|
 | `idp_clientes` | los 4 clientes de la ficha |
-| `idp_origenes_laboratorio` | Origen de laboratorio por cliente (portal y tienda: `http://nube-app01`); se le agregan callback, cierre de sesión y origen web (ver `docs/contratos/oidc.md`) |
+| `idp_origenes_laboratorio` | Origen de laboratorio por cliente (portal y tienda: `http://nube-app01`; monitoreo: `https://hq-xal-mon01`); se le agregan callback, cierre de sesión y origen web (ver `docs/contratos/oidc.md`) |
 | `idp_redes_admin` | 127.0.0.1, 10.10.0.0/16, 100.64.0.0/10 |
 | `idp_grupo_mfa` / `idp_rol_admin` | `ti` / `admin` |
 

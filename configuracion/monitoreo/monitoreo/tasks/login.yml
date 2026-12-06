@@ -1,0 +1,164 @@
+---
+# Inicio de sesión del monitoreo (ADR 0010; lo importa main.yml). Apache sirve HTTPS en el 443 y,
+# con mod_auth_openidc, solo deja pasar a Prometheus (127.0.0.1:9090) a quien inicie sesión en el IdP
+# con el cliente `monitoreo` y sea del grupo `ti`. Todo es de Debian main (sin repositorios externos).
+- name: Apache y mod_auth_openidc
+  ansible.builtin.apt:
+    name: [apache2, libapache2-mod-auth-openidc, openssl, curl]
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+# El certificado del IdP es autofirmado (contrato oidc.md): se copia de hq-xal-idp01 y se usa como CA
+# en vez de desactivar la verificación. Se fija ansible_host del host delegado (si no, se conectaría
+# a la dirección de mon01).
+- name: Certificado del IdP (desde hq-xal-idp01)
+  ansible.builtin.slurp:
+    src: "{{ mon_idp_ca_origen }}"
+  delegate_to: "{{ mon_idp_host }}"
+  vars:
+    ansible_host: "{{ hostvars[mon_idp_host].ip_ficha if entorno in ['lan', 'final'] else mon_idp_host ~ tailnet_sufijo }}"
+  register: mon_idp_ca_pem
+
+- name: CA del IdP para mod_auth_openidc
+  ansible.builtin.copy:
+    content: "{{ mon_idp_ca_pem.content | b64decode }}"
+    dest: "{{ mon_idp_ca }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recargar apache
+
+# sso.litoralcafe.mx no está en DNS en el laboratorio: se resuelve a la dirección con la que mon01
+# llega a hq-xal-idp01 (IP de la ficha en lan/final, IP de Tailscale en dev).
+- name: Dirección de hq-xal-idp01 vista desde mon01
+  ansible.builtin.command: getent ahostsv4 {{ hostvars[mon_idp_host].ansible_host }}
+  register: mon_idp_getent
+  changed_when: false
+  check_mode: false
+
+- name: El nombre del IdP (sso.) apunta a hq-xal-idp01
+  vars:
+    mon_idp_nombre: "{{ mon_oidc_emisor | urlsplit('hostname') }}"
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '\s{{ mon_idp_nombre | regex_escape }}$'
+    line: "{{ mon_idp_getent.stdout_lines[0].split()[0] }} {{ mon_idp_nombre }}"
+
+# Certificado propio de mon01, autofirmado como el del correo y el del IdP. Lleva todos los nombres
+# con los que se llega a mon01 y 127.0.0.1 (lo usa la verificación del final). Se genera una vez.
+- name: Carpeta del certificado web
+  ansible.builtin.file:
+    path: "{{ mon_web_cert | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# umask 077: la llave nace 0600 (no queda legible ni un instante antes de la tarea de permisos).
+- name: Certificado web de mon01
+  ansible.builtin.shell:
+    cmd: >-
+      umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 825
+      -keyout {{ mon_web_llave }} -out {{ mon_web_cert }}
+      -subj /CN={{ mon_web_nombre }}
+      -addext subjectAltName={{ mon_web_san }}
+    creates: "{{ mon_web_cert }}"
+  vars:
+    mon_web_san: >-
+      DNS:{{ inventory_hostname }},DNS:{{ inventory_hostname }}.{{ dominio_interno }}{{
+      (',DNS:' ~ inventory_hostname ~ tailnet_sufijo) if tailnet_sufijo else '' }},IP:{{ ip_ficha }},IP:127.0.0.1
+  notify: Recargar apache
+
+- name: Permisos del certificado web (público)
+  ansible.builtin.file:
+    path: "{{ mon_web_cert }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Permisos de la llave web
+  ansible.builtin.file:
+    path: "{{ mon_web_llave }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+# Apache la lee al arrancar (OIDCCryptoPassphrase "exec:/bin/cat ..."): no pasa por el controlador.
+- name: Clave de la cookie de sesión (se genera una vez en mon01; no va en el repo)
+  ansible.builtin.shell: umask 077 && openssl rand -hex 32 > {{ mon_oidc_clave }}
+  args:
+    creates: "{{ mon_oidc_clave }}"
+  notify: Recargar apache
+
+- name: Módulos de Apache
+  community.general.apache2_module:
+    name: "{{ item }}"
+    state: present
+  loop: [ssl, headers, proxy, proxy_http, auth_openidc]
+  notify: Recargar apache
+
+# Solo el 443: sin el sitio por omisión ni el puerto 80.
+- name: Apache escucha solo en el 443
+  ansible.builtin.copy:
+    content: |
+      # Gestionado por Ansible (rol monitoreo). Solo el 443: ver sites-available/monitoreo.conf
+      Listen 443
+    dest: /etc/apache2/ports.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recargar apache
+
+- name: Sin el sitio por omisión
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/000-default.conf
+    state: absent
+  notify: Recargar apache
+
+# Lleva el secreto del cliente OIDC: solo root lo lee y no se muestra en --diff.
+- name: Sitio del monitoreo
+  ansible.builtin.template:
+    src: apache-monitoreo.conf.j2
+    dest: /etc/apache2/sites-available/monitoreo.conf
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  notify: Recargar apache
+
+- name: Sitio del monitoreo habilitado
+  ansible.builtin.file:
+    src: ../sites-available/monitoreo.conf
+    dest: /etc/apache2/sites-enabled/monitoreo.conf
+    state: link
+  notify: Recargar apache
+
+- name: Apache activo
+  ansible.builtin.service:
+    name: apache2
+    state: started
+    enabled: true
+
+- name: Aplicar la configuración de Apache antes de verificar
+  ansible.builtin.meta: flush_handlers
+
+# Sin sesión, Apache manda al IdP con el cliente monitoreo, PKCE S256 y el callback registrado.
+# Se pide con el nombre del callback (mod_auth_openidc da 500 si el nombre no coincide, por las
+# cookies) y --resolve lo lleva a 127.0.0.1 sin depender del DNS. Accept: text/html porque
+# mod_auth_openidc responde 401 (no 302) a lo que no parece un navegador.
+- name: Verificación — sin sesión, Prometheus manda al IdP con PKCE S256
+  ansible.builtin.command:
+    argv: [curl, --silent, --show-error, --output, /dev/null, --write-out, "%{http_code} %{redirect_url}",
+           --cacert, "{{ mon_web_cert }}", --resolve, "{{ mon_web_nombre }}:443:127.0.0.1",
+           --header, "Accept: text/html", "{{ mon_web_url }}/"]
+  register: mon_login
+  failed_when: >-
+    mon_login.rc != 0
+    or mon_login.stdout.split(' ')[0] != '302'
+    or not mon_login.stdout.split(' ', 1)[1].startswith(mon_oidc_emisor ~ '/protocol/openid-connect/auth')
+    or 'code_challenge_method=S256' not in mon_login.stdout
+    or 'client_id=' ~ mon_oidc_cliente not in mon_login.stdout
+    or 'redirect_uri=' ~ ((mon_web_url ~ mon_oidc_callback) | urlencode | replace('/', '%2F')) not in mon_login.stdout
+  changed_when: false

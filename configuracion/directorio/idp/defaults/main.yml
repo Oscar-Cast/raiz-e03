@@ -20,6 +20,11 @@ idp_cliente_ansible: raiz-ansible                # secreto: vault_idp_ansible_cl
 # Su secreto se pasa solo en esa corrida (-e idp_rescate_secreto=...) y el rol lo borra al terminar.
 idp_rescate_cliente: raiz-rescate
 
+# Bajas: cada cuántos minutos se leen del LDAP, se deshabilitan en Keycloak y se cierran sus sesiones.
+# El cliente solo gestiona usuarios del realm; su secreto se genera en el host (/etc/keycloak/bajas.secreto).
+idp_bajas_minutos: 2
+idp_cliente_bajas: raiz-bajas
+
 # Respaldo diario de /opt/keycloak/data (H2: guarda los OTP enrolados y las sesiones)
 idp_respaldo_hora: "03:30"
 idp_respaldo_dias: 7
@@ -51,6 +56,7 @@ idp_clientes:
   - id: monitoreo
     nombre: "Monitoreo"
     url: "https://hq-xal-mon01.{{ dominio_interno }}"
+    callback: /oauth2/callback
     secreto: vault_oidc_monitoreo_secret
   - id: webmail
     nombre: "Correo web"
@@ -59,7 +65,8 @@ idp_clientes:
 
 # Origen de laboratorio por cliente: se le agregan el callback, el destino tras cerrar sesión y el
 # origen web. El portal y la tienda los sirve la misma app en nube-app01 (por HTTP: solo se publica
-# por Tailscale, ADR 0002). monitoreo: lo define Abdel. webmail: no hay correo web todavía.
+# por Tailscale, ADR 0002). monitoreo: nombre corto de Tailscale (#54). webmail: no hay correo web todavía.
 idp_origenes_laboratorio:
   portal-trazabilidad: http://nube-app01
   tienda: http://nube-app01
+  monitoreo: https://hq-xal-mon01

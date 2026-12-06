@@ -1,0 +1,42 @@
+# {{ ansible_managed }}
+# Prometheus con inicio de sesión (ADR 0010). Contiene secretos: 0600, solo root.
+<VirtualHost *:443>
+    ServerName {{ mon_web_nombre }}
+
+    SSLEngine on
+    SSLCertificateFile {{ mon_web_cert }}
+    SSLCertificateKeyFile {{ mon_web_llave }}
+
+    # Cliente OIDC `monitoreo` (docs/contratos/oidc.md)
+    OIDCProviderMetadataURL {{ mon_oidc_emisor }}/.well-known/openid-configuration
+    OIDCCABundlePath {{ mon_idp_ca }}
+    OIDCSSLValidateServer On
+    OIDCClientID {{ mon_oidc_cliente }}
+    OIDCClientSecret {{ mon_oidc_secreto }}
+    OIDCRedirectURI {{ mon_web_url }}{{ mon_oidc_callback }}
+    OIDCPKCEMethod S256
+    OIDCScope "openid profile email"
+    OIDCCryptoPassphrase "exec:/bin/cat {{ mon_oidc_clave }}"
+    OIDCRemoteUserClaim preferred_username
+    OIDCPassClaimsAs none
+    OIDCDefaultLoggedOutURL {{ mon_web_url }}/
+
+    # Sesión: cookie solo por HTTPS; se cae tras {{ mon_sesion_inactiva_s }} s sin uso o {{ mon_sesion_max_s }} s en total.
+    # Bajas: el token se renueva cada minuto; si el IdP lo rechaza, se vuelve a pedir el inicio de sesión.
+    OIDCSessionInactivityTimeout {{ mon_sesion_inactiva_s }}
+    OIDCSessionMaxDuration {{ mon_sesion_max_s }}
+    OIDCRefreshAccessTokenBeforeExpiry {{ mon_oidc_renovar_s }} authenticate_on_error
+
+    <Location />
+        AuthType openid-connect
+        Require claim groups:{{ mon_oidc_grupo }}
+    </Location>
+
+    # El callback (y el cierre de sesión, {{ mon_oidc_callback }}?logout=...) lo atiende mod_auth_openidc
+    ProxyPass {{ mon_oidc_callback }} !
+    ProxyPass / http://{{ mon_escucha_prometheus }}/
+    ProxyPassReverse / http://{{ mon_escucha_prometheus }}/
+
+    ErrorLog ${APACHE_LOG_DIR}/monitoreo-error.log
+    CustomLog ${APACHE_LOG_DIR}/monitoreo-acceso.log combined
+</VirtualHost>

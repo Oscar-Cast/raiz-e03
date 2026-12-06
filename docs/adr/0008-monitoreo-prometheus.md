@@ -53,11 +53,11 @@ laptops unidas por Tailscale.
   `pruebas/monitoreo-alerta.yml`) y al apagar uno se dispara `HostCaido`.
 - **Limitaciones**: Windows y nube solo tienen sondeos sin agente hasta que se instale
   `windows_exporter` y se aplique `monitoreo_agente` en la nube. La interfaz de Prometheus
-  (9090) no tiene login: la limita el firewall de mon01 (gestión, ctl01 y tailnet), en `lan` y
-  en `dev`. Alertmanager solo se ve con un túnel SSH. El correo sale sin TLS mientras el servidor
-  de correo no tenga certificado. Si cae el propio Alertmanager nadie avisa por correo: falta un
+  tiene inicio de sesión OIDC desde el ADR 0010 (Apache + mod_auth_openidc en el 443; Prometheus
+  solo en localhost). Alertmanager solo se ve con un túnel SSH. El correo sale por el 587 de ben-coa-mail01
+  con STARTTLS obligatorio y la cuenta `monitoreo@` (#27, #47). Si cae el propio Alertmanager nadie avisa por correo: falta un
   "dead man's switch" externo que reciba el `Watchdog`. Versiones sin fijar (`state: present`):
   aceptable con Debian stable, que solo publica correcciones.
-- **Pendiente**: Grafana con OIDC (cliente `monitoreo`, #24), `windows_exporter`, y en `lan`
+- **Pendiente**: Grafana (el login OIDC del cliente `monitoreo` quedó resuelto sin Grafana, ADR 0010), `windows_exporter`, y en `lan`
   confirmar que hay ruta de 10.10.0.0/16 a 10.20.0.0/16 para sondear la nube (si no, esos dos
   hosts se sondean por su nombre de Tailscale).

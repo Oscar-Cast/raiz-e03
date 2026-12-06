@@ -130,11 +130,12 @@
 - name: Cuentas de servicio
   community.general.ldap_entry:
     dn: "cn={{ item.nombre }},ou=servicios,{{ ldap_base_dn_rol }}"
-    objectClass: [organizationalRole, simpleSecurityObject]
-    attributes:
-      cn: "{{ item.nombre }}"
-      description: "{{ item.descripcion }}"
-      userPassword: "{CRYPT}!"   # bloqueada hasta que la siguiente tarea ponga la del vault
+    # Las que envían correo (p. ej. monitoreo@) llevan mail; organizationalRole no lo admite,
+    # así que esas suman extensibleObject.
+    objectClass: "{{ ['organizationalRole', 'simpleSecurityObject'] + (['extensibleObject'] if item.correo is defined else []) }}"
+    attributes: >-
+      {{ {'cn': item.nombre, 'description': item.descripcion, 'userPassword': '{CRYPT}!'}
+         | combine({'mail': item.correo} if item.correo is defined else {}) }}
     server_uri: "{{ ldap_uri }}"
   loop: "{{ ldap_servicios }}"
   loop_control:
@@ -231,7 +232,7 @@
     objectClass: groupOfNames
     attributes:
       cn: "{{ item.nombre }}"
-      member: "{{ (item.miembros | map('extract', ldap_dn_usuarios) | list) or [ldap_marcador_grupo_dn] }}"
+      member: "{{ (item.miembros | reject('in', ldap_usuarios_baja) | map('extract', ldap_dn_usuarios) | list) or [ldap_marcador_grupo_dn] }}"
     server_uri: "{{ ldap_uri }}"
   loop: "{{ ldap_grupos }}"
   loop_control:
@@ -242,7 +243,7 @@
     dn: "cn={{ item.nombre }},ou=grupos,{{ ldap_base_dn_rol }}"
     attributes:
       description: "{{ item.descripcion }}"
-      member: "{{ (item.miembros | map('extract', ldap_dn_usuarios) | list) or [ldap_marcador_grupo_dn] }}"
+      member: "{{ (item.miembros | reject('in', ldap_usuarios_baja) | map('extract', ldap_dn_usuarios) | list) or [ldap_marcador_grupo_dn] }}"
     state: exact
     server_uri: "{{ ldap_uri }}"
   loop: "{{ ldap_grupos }}"

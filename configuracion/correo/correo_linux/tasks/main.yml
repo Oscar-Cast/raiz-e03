@@ -1,0 +1,26 @@
+---
+- name: Paquetes de correo
+  ansible.builtin.include_tasks: paquetes.yml
+
+- name: DNS del laboratorio (unbound)
+  ansible.builtin.include_tasks: dns_lab.yml
+  when: correo_linux_dns_lab
+
+- name: Certificados (TLS del servidor y CA del LDAP)
+  ansible.builtin.include_tasks: certificados.yml
+
+- name: DKIM y DMARC
+  ansible.builtin.include_tasks: dkim_dmarc.yml
+
+- name: Dovecot (IMAP, LMTP y autenticación)
+  ansible.builtin.include_tasks: dovecot.yml
+
+- name: Postfix
+  ansible.builtin.include_tasks: postfix.yml
+
+- name: Servicios en marcha
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop: [opendkim, opendmarc, dovecot, postfix]

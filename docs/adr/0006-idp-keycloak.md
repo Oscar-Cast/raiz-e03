@@ -22,8 +22,10 @@ La VM `hq-xal-idp01` tiene 2 GB de RAM y 2 núcleos.
   que no cabría en 2 GB. Respaldo diario de los datos (OTP enrolados).
 - **MFA**: rol de realm `admin` asignado al grupo `ti` del LDAP y un flujo de navegador que exige
   OTP cuando el usuario tiene ese rol. En `master`, OTP para todos. Ningún cliente permite direct grant.
-- **Bajas**: el LDAP las bloquea con `ppolicy` (el bind falla) y el rol, leyendo el mismo LDAP,
-  las deshabilita en Keycloak y cierra sus sesiones. Nadie lo hace a mano.
+- **Bajas**: el LDAP las bloquea con `ppolicy` (el bind falla) y un temporizador en hq-xal-idp01,
+  leyendo el mismo LDAP cada 2 min, las deshabilita en Keycloak y cierra sus sesiones. Nadie lo hace a
+  mano ni hace falta correr Ansible. Usa un cliente propio (`raiz-bajas`) que solo gestiona usuarios
+  del realm, no el de Ansible, que administra todo Keycloak.
 - **Automatización**: un cliente de servicio (client credentials) con el scope `kc-admin-api`, no
   la contraseña del admin humano.
 - TLS con certificado autofirmado en el laboratorio; StartTLS hacia el LDAP.

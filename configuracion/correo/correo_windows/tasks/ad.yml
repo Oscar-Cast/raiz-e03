@@ -1,0 +1,44 @@
+---
+- name: SSH y ping permitidos en todos los perfiles de red
+  # Al promover o unir al dominio la red pasa al perfil Dominio; la regla de OpenSSH solo cubre Privado
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
+      $Ansible.Changed = $false
+      if ((Get-NetFirewallRule -Name OpenSSH-Server-In-TCP).Profile.ToString() -ne 'Any') {
+        if (-not $Ansible.CheckMode) { Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Any }
+        $Ansible.Changed = $true
+      }
+      foreach ($r in @(Get-NetFirewallRule -Name 'FPS-ICMP4-ERQ-In*' | Where-Object { $_.Enabled -ne 'True' })) {
+        if (-not $Ansible.CheckMode) { Set-NetFirewallRule -Name $r.Name -Enabled True }
+        $Ansible.Changed = $true
+      }
+
+- name: Tailscale no toma el DNS del servidor
+  # Con accept-dns, Tailscale crea una regla NRPT "." que manda todo a 100.100.100.100 y oculta el dominio de AD
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
+      $Ansible.Changed = $false
+      $ts = 'C:\Program Files\Tailscale\tailscale.exe'
+      if (-not (Test-Path $ts)) { return }
+      if ((& $ts debug prefs | ConvertFrom-Json).CorpDNS) {
+        if (-not $Ansible.CheckMode) { & $ts set --accept-dns=false }
+        $Ansible.Changed = $true
+      }
+
+- name: DNS del adaptador de la ficha apunta al DC
+  ansible.windows.win_dns_client:
+    adapter_names: Puente-ficha
+    dns_servers: ["{{ correo_dc_ip }}"]
+
+- name: Unir ben-cor-mail01 al dominio de AD
+  microsoft.ad.membership:
+    dns_domain_name: "{{ correo_ad_dominio }}"
+    hostname: "{{ inventory_hostname }}"
+    domain_admin_user: "{{ correo_ad_admin }}@{{ correo_ad_dominio }}"
+    domain_admin_password: "{{ vault_ad_admin_password }}"
+    state: domain
+    reboot: true
