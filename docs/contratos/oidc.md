@@ -27,12 +27,24 @@ vault** (`vault_oidc_<cliente>_secret`).
 ## Clientes
 | client_id | Aplicación | Responsable | Redirect URIs | Origen web | Secreto en el vault |
 |---|---|---|---|---|---|
-| `portal-trazabilidad` | Portal de trazabilidad (nube) | orquestador | `https://trazabilidad.litoralcafe.mx/*` | `https://trazabilidad.litoralcafe.mx` | `vault_oidc_portal_trazabilidad_secret` |
-| `tienda` | Tienda en línea (nube) | orquestador | `https://tienda.litoralcafe.mx/*` | `https://tienda.litoralcafe.mx` | `vault_oidc_tienda_secret` |
+| `portal-trazabilidad` | Portal de trazabilidad (nube) | orquestador | `https://trazabilidad.litoralcafe.mx/auth/callback` | `https://trazabilidad.litoralcafe.mx` | `vault_oidc_portal_trazabilidad_secret` |
+| `tienda` | Tienda en línea (nube) | orquestador | `https://tienda.litoralcafe.mx/auth/callback` | `https://tienda.litoralcafe.mx` | `vault_oidc_tienda_secret` |
 | `monitoreo` | Monitoreo (hq-xal-mon01) | Abdel | `https://hq-xal-mon01.int.litoralcafe.mx/*` | `https://hq-xal-mon01.int.litoralcafe.mx` | `vault_oidc_monitoreo_secret` |
 | `webmail` | Correo web | Fátima | `https://mail.litoralcafe.mx/*` | `https://mail.litoralcafe.mx` | `vault_oidc_webmail_secret` |
 
-**Pendiente de acordar:** las redirect URIs de laboratorio, con el callback exacto de cada app (por
-ejemplo, `https://nube-app01.../oidc/callback` o `https://hq-xal-mon01.../oauth2/callback`). Se
-agregan en `idp_redirects_laboratorio` del rol; cuando estén, se reemplaza también el `/*` de
-producción por el callback exacto.
+Cerrar sesión regresa a la raíz de la app (`<url>/`); PKCE `S256` obligatorio.
+
+### Laboratorio (`idp_origenes_laboratorio`)
+| client_id | Redirect URI | Tras cerrar sesión | Origen web |
+|---|---|---|---|
+| `portal-trazabilidad` | `http://nube-app01/auth/callback` | `http://nube-app01/` | `http://nube-app01` |
+| `tienda` | `http://nube-app01/auth/callback` | `http://nube-app01/` | `http://nube-app01` |
+
+El portal y la tienda los sirve la misma app en nube-app01; va por HTTP porque solo se publica por
+Tailscale (ADR 0002). Confirmado por el orquestador en el PR #42.
+
+**Pendientes:**
+- `monitoreo`: el callback lo define Abdel (depende de lo que ponga delante de Prometheus, p. ej.
+  oauth2-proxy). Hasta entonces conserva `/*` y no tiene origen de laboratorio.
+- `webmail`: el correo Linux (#25) y el Windows (#36) no instalan correo web, así que no hay callback
+  de laboratorio. Se define cuando exista un webmail; mientras, conserva `/*`.

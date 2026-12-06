@@ -33,15 +33,17 @@ idp_grupo_mfa: ti
 idp_rol_admin: admin
 
 # Un cliente OIDC por aplicación (ficha 6.5). El secreto de cada uno está en el vault.
-# redirect_uris: las de producción; las de laboratorio se agregan por contrato (docs/contratos/oidc.md).
+# callback: ruta exacta de retorno (contrato docs/contratos/oidc.md). Sin callback acordado se usa "/*".
 idp_clientes:
   - id: portal-trazabilidad
     nombre: "Portal de trazabilidad"
     url: "https://trazabilidad.{{ dominio_publico }}"
+    callback: /auth/callback
     secreto: vault_oidc_portal_trazabilidad_secret
   - id: tienda
     nombre: "Tienda en línea"
     url: "https://tienda.{{ dominio_publico }}"
+    callback: /auth/callback
     secreto: vault_oidc_tienda_secret
   - id: monitoreo
     nombre: "Monitoreo"
@@ -52,5 +54,9 @@ idp_clientes:
     url: "https://mail.{{ dominio_publico }}"
     secreto: vault_oidc_webmail_secret
 
-# Redirect URIs extra por cliente para el laboratorio, p. ej. {portal-trazabilidad: ["https://.../callback"]}
-idp_redirects_laboratorio: {}
+# Origen de laboratorio por cliente: se le agregan el callback, el destino tras cerrar sesión y el
+# origen web. El portal y la tienda los sirve la misma app en nube-app01 (por HTTP: solo se publica
+# por Tailscale, ADR 0002). monitoreo: lo define Abdel. webmail: no hay correo web todavía.
+idp_origenes_laboratorio:
+  portal-trazabilidad: http://nube-app01
+  tienda: http://nube-app01

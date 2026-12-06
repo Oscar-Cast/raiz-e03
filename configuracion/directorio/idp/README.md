@@ -39,7 +39,7 @@ hq-xal-idp01). El usuario `admin` configura su OTP en el primer inicio de sesió
 | Variable | Por omisión |
 |---|---|
 | `idp_clientes` | los 4 clientes de la ficha |
-| `idp_redirects_laboratorio` | `{}`: redirect URIs extra por cliente (ver `docs/contratos/oidc.md`) |
+| `idp_origenes_laboratorio` | Origen de laboratorio por cliente (portal y tienda: `http://nube-app01`); se le agregan callback, cierre de sesión y origen web (ver `docs/contratos/oidc.md`) |
 | `idp_redes_admin` | 127.0.0.1, 10.10.0.0/16, 100.64.0.0/10 |
 | `idp_grupo_mfa` / `idp_rol_admin` | `ti` / `admin` |
 

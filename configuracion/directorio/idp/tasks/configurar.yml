@@ -279,12 +279,17 @@
         service_accounts_enabled: false
         root_url: "{{ item.url }}"
         base_url: "{{ item.url }}"
-        redirect_uris: "{{ [item.url ~ '/*'] + (idp_redirects_laboratorio[item.id] | default([])) }}"
-        web_origins: ["{{ item.url }}"]
+        redirect_uris: "{{ [item.url ~ idp_cb] + ([idp_lab ~ idp_cb] if idp_lab else []) }}"
+        web_origins: "{{ [item.url] + ([idp_lab] if idp_lab else []) }}"
         attributes:
-          post.logout.redirect.uris: "{{ item.url }}/*"
+          # Keycloak separa varias URIs de cierre de sesión con "##"
+          post.logout.redirect.uris: "{{ ([item.url ~ idp_salida] + ([idp_lab ~ idp_salida] if idp_lab else [])) | join('##') }}"
           pkce.code.challenge.method: S256
         state: present
+      vars:
+        idp_cb: "{{ item.callback | default('/*') }}"
+        idp_salida: "{{ '/' if item.callback is defined else '/*' }}"
+        idp_lab: "{{ idp_origenes_laboratorio[item.id] | default('') }}"
       loop: "{{ idp_clientes }}"
       loop_control:
         label: "{{ item.id }}"
