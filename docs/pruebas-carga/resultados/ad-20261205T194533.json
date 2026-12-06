@@ -1,0 +1,83 @@
+{
+  "servicio": "ad",
+  "objetivo": "ben-cor-dc01 (ben-cor-dc01:389)",
+  "operacion": "búsqueda LDAP anónima del rootDSE (defaultNamingContext)",
+  "origen": "Loki",
+  "entorno": "dev",
+  "fecha": "2026-12-05T19:45:33-06:00",
+  "umbral_p95_ms": 500.0,
+  "max_errores_pct": 1.0,
+  "pausa_humana_s": 0,
+  "escalones": [
+    {
+      "usuarios": 1,
+      "duracion_s": 20.0,
+      "operaciones": 216,
+      "errores": 0,
+      "por_seg": 10.8,
+      "p50_ms": 91.2,
+      "p95_ms": 98.5,
+      "p99_ms": 105.8
+    },
+    {
+      "usuarios": 5,
+      "duracion_s": 20.1,
+      "operaciones": 1078,
+      "errores": 0,
+      "por_seg": 53.7,
+      "p50_ms": 90.9,
+      "p95_ms": 99.4,
+      "p99_ms": 107.6
+    },
+    {
+      "usuarios": 10,
+      "duracion_s": 20.1,
+      "operaciones": 2135,
+      "errores": 0,
+      "por_seg": 106.3,
+      "p50_ms": 92.2,
+      "p95_ms": 100.6,
+      "p99_ms": 111.2
+    },
+    {
+      "usuarios": 25,
+      "duracion_s": 20.1,
+      "operaciones": 5292,
+      "errores": 0,
+      "por_seg": 263.3,
+      "p50_ms": 93.1,
+      "p95_ms": 101.1,
+      "p99_ms": 110.6
+    },
+    {
+      "usuarios": 50,
+      "duracion_s": 20.1,
+      "operaciones": 10297,
+      "errores": 0,
+      "por_seg": 512.4,
+      "p50_ms": 94.7,
+      "p95_ms": 108.0,
+      "p99_ms": 133.5
+    },
+    {
+      "usuarios": 100,
+      "duracion_s": 20.1,
+      "operaciones": 18749,
+      "errores": 0,
+      "por_seg": 932.7,
+      "p50_ms": 100.4,
+      "p95_ms": 132.9,
+      "p99_ms": 175.1
+    },
+    {
+      "usuarios": 200,
+      "duracion_s": 20.1,
+      "operaciones": 20749,
+      "errores": 0,
+      "por_seg": 1029.9,
+      "p50_ms": 173.1,
+      "p95_ms": 235.3,
+      "p99_ms": 445.1
+    }
+  ]
+}

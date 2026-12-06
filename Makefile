@@ -6,10 +6,10 @@ PLAYBOOK := configuracion/site.yml
 VAULT    := $(if $(wildcard .vault_pass),--vault-password-file .vault_pass,--ask-vault-pass)
 ANSIBLE  := ansible-playbook -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT)
 
-.PHONY: ayuda deps ping lint probar aplicar vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar
+.PHONY: ayuda deps ping lint probar aplicar vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar carga verificar-servicios
 
 ayuda: ## Muestra esta ayuda
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n",$$1,$$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-20s %s\n",$$1,$$2}'
 
 deps: ## Instala colecciones de Ansible
 	ansible-galaxy collection install -r requirements.yml
@@ -31,6 +31,14 @@ probar: ## Aplica solo a un host: make probar LIMITE=ben-coa-nas01
 
 aplicar: ## (Orquestador) Aplica toda la configuración
 	$(ANSIBLE) $(PLAYBOOK)
+
+carga: ## (U2) Pruebas de carga: make carga SERVICIO=portal|nas|ad
+	@test -n "$(SERVICIO)" || (echo "Indica SERVICIO=portal|nas|ad"; exit 1)
+	@test -f pruebas/carga-$(SERVICIO).yml || (echo "No existe pruebas/carga-$(SERVICIO).yml"; exit 1)
+	$(ANSIBLE) pruebas/carga-$(SERVICIO).yml
+
+verificar-servicios: ## (U8) Verificación funcional de todos los servicios
+	$(ANSIBLE) pruebas/verificar.yml
 
 vault-crear: ## Crea el archivo cifrado de secretos
 	ansible-vault create inventario/group_vars/all/vault.yml $(VAULT)
