@@ -1,0 +1,260 @@
+---
+- name: Validar usuarios contra la convención de la ficha
+  ansible.builtin.assert:
+    that:
+      - item.uid is match('^(tmp-)?[a-z]+$')
+      - item.ou in ldap_ous_personas
+      - (item.uid is match('^tmp-')) == (item.ou == 'temporales')
+    fail_msg: "Usuario {{ item.uid }}: uid en minúsculas sin acentos; los tmp- van en ou temporales y solo ellos"
+    quiet: true
+  loop: "{{ ldap_usuarios }}"
+  loop_control:
+    label: "{{ item.uid }}"
+
+- name: Herramienta para preconfigurar paquetes (la usa el módulo debconf)
+  ansible.builtin.apt:
+    name: debconf-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Respuestas de debconf para slapd (dominio, organización y contraseña del admin)
+  ansible.builtin.debconf:
+    name: slapd
+    question: "{{ item.q }}"
+    value: "{{ item.v }}"
+    vtype: "{{ item.t }}"
+  loop:
+    - { q: slapd/no_configuration, v: "false", t: boolean }
+    - { q: slapd/domain, v: "{{ ldap_dominio }}", t: string }
+    - { q: shared/organization, v: "{{ ldap_organizacion }}", t: string }
+    - { q: slapd/password1, v: "{{ vault_ldap_admin_password }}", t: password }
+    - { q: slapd/password2, v: "{{ vault_ldap_admin_password }}", t: password }
+  loop_control:
+    label: "{{ item.q }}"
+  no_log: true
+  changed_when: false   # las preguntas de tipo password nunca se pueden comparar
+
+- name: Paquetes de OpenLDAP
+  ansible.builtin.apt:
+    name: [slapd, ldap-utils, python3-ldap, openssl]
+    state: present
+
+- name: Servicio slapd
+  ansible.builtin.service:
+    name: slapd
+    state: started
+    enabled: true
+
+- name: Configuración de slapd (ACL, ppolicy, TLS)
+  ansible.builtin.include_tasks: configuracion.yml
+
+- name: ¿La contraseña del admin coincide con el vault?
+  ansible.builtin.command:
+    cmd: ldapwhoami -x -H {{ ldap_uri }} -D {{ ldap_admin_dn }} -y /dev/stdin
+    stdin: "{{ vault_ldap_admin_password }}"
+    stdin_add_newline: false
+  register: ldap_bind_admin
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Corregir la contraseña del admin (olcRootPW)
+  when: ldap_bind_admin.rc != 0
+  block:
+    - name: Hash de la contraseña del admin
+      ansible.builtin.command:
+        cmd: slappasswd -T /dev/stdin
+        stdin: "{{ vault_ldap_admin_password }}"
+        stdin_add_newline: false
+      register: ldap_hash_admin
+      changed_when: false
+      no_log: true
+
+    - name: Aplicar olcRootPW a la base de datos
+      ansible.builtin.command:
+        cmd: ldapmodify -Q -Y EXTERNAL -H ldapi:///
+        stdin: |
+          dn: olcDatabase={1}mdb,cn=config
+          changetype: modify
+          replace: olcRootPW
+          olcRootPW: {{ ldap_hash_admin.stdout }}
+      changed_when: true
+      no_log: true
+
+# A partir de aquí los módulos ldap_* entran por ldapi como root (SASL EXTERNAL, sin contraseña)
+- name: OUs de primer nivel
+  community.general.ldap_entry:
+    dn: "ou={{ item }},{{ ldap_base_dn_rol }}"
+    objectClass: organizationalUnit
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_ous_raiz }}"
+
+- name: OUs de personas por sitio
+  community.general.ldap_entry:
+    dn: "ou={{ item }},ou=personas,{{ ldap_base_dn_rol }}"
+    objectClass: organizationalUnit
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_ous_personas }}"
+
+- name: Política de contraseñas por omisión (ppolicy)
+  community.general.ldap_entry:
+    dn: "{{ ldap_politica_dn }}"
+    objectClass: [organizationalRole, pwdPolicy]
+    attributes:
+      cn: "{{ ldap_politica_dn.split(',')[0].split('=')[1] }}"
+      pwdAttribute: userPassword
+    server_uri: "{{ ldap_uri }}"
+
+- name: Bloqueo por intentos fallidos
+  community.general.ldap_attrs:
+    dn: "{{ ldap_politica_dn }}"
+    attributes:
+      description: "Política por omisión: bloqueo tras {{ ldap_intentos_maximos }} intentos fallidos"
+      pwdLockout: "TRUE"
+      pwdMaxFailure: "{{ ldap_intentos_maximos }}"
+      pwdFailureCountInterval: "600"
+      pwdLockoutDuration: "900"
+    state: exact
+    server_uri: "{{ ldap_uri }}"
+
+- name: Marcador para grupos sin miembros (groupOfNames exige al menos uno)
+  community.general.ldap_entry:
+    dn: "{{ ldap_marcador_grupo_dn }}"
+    objectClass: organizationalRole
+    attributes:
+      cn: "{{ ldap_marcador_grupo_dn.split(',')[0].split('=')[1] }}"
+      description: "Marcador sin contraseña: miembro de los grupos que aún no tienen personas"
+    server_uri: "{{ ldap_uri }}"
+
+- name: Cuentas de servicio
+  community.general.ldap_entry:
+    dn: "cn={{ item.nombre }},ou=servicios,{{ ldap_base_dn_rol }}"
+    objectClass: [organizationalRole, simpleSecurityObject]
+    attributes:
+      cn: "{{ item.nombre }}"
+      description: "{{ item.descripcion }}"
+      userPassword: "{CRYPT}!"   # bloqueada hasta que la siguiente tarea ponga la del vault
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_servicios }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+
+- name: ¿Cada cuenta de servicio entra con su contraseña del vault?
+  ansible.builtin.command:
+    cmd: ldapwhoami -x -H {{ ldap_uri }} -D cn={{ item.nombre }},ou=servicios,{{ ldap_base_dn_rol }} -y /dev/stdin
+    stdin: "{{ lookup('vars', item.password_var) }}"
+    stdin_add_newline: false
+  loop: "{{ ldap_servicios }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+  register: ldap_bind_servicios
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Poner la contraseña del vault en las cuentas de servicio que no entran
+  ansible.builtin.include_tasks: servicio_password.yml
+  loop: "{{ ldap_bind_servicios.results | selectattr('rc', 'ne', 0) | map(attribute='item') | list }}"
+  loop_control:
+    loop_var: ldap_servicio
+    label: "{{ ldap_servicio.nombre }}"
+
+- name: DN de cada usuario
+  ansible.builtin.set_fact:
+    ldap_dn_usuarios: "{{ ldap_dn_usuarios | default({}) | combine({item.uid: 'uid=' ~ item.uid ~ ',ou=' ~ item.ou ~ ',ou=personas,' ~ ldap_base_dn_rol}) }}"
+  loop: "{{ ldap_usuarios }}"
+  loop_control:
+    label: "{{ item.uid }}"
+
+- name: Usuarios
+  community.general.ldap_entry:
+    dn: "{{ ldap_dn_usuarios[item.uid] }}"
+    objectClass: [inetOrgPerson, shadowAccount]
+    attributes:
+      uid: "{{ item.uid }}"
+      cn: "{{ item.nombre }} {{ item.apellido }}"
+      givenName: "{{ item.nombre }}"
+      sn: "{{ item.apellido }}"
+      mail: "{{ item.uid }}@{{ ldap_dominio }}"
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_usuarios }}"
+  loop_control:
+    label: "{{ item.uid }}"
+
+- name: Atributos de los usuarios
+  community.general.ldap_attrs:
+    dn: "{{ ldap_dn_usuarios[item.uid] }}"
+    attributes: >-
+      {{ {'cn': item.nombre ~ ' ' ~ item.apellido, 'givenName': item.nombre, 'sn': item.apellido,
+          'mail': item.uid ~ '@' ~ ldap_dominio}
+         | combine({'title': item.titulo} if item.titulo is defined else {}) }}
+    state: exact
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_usuarios }}"
+  loop_control:
+    label: "{{ item.uid }}"
+
+# Expiración: se busca como root (no anónimo) cada tmp- que AÚN no tenga pwdEndTime y solo a esas
+# se les escribe. Una cuenta ya fechada nunca se toca, aunque la corrida anterior se haya cortado.
+- name: Temporales sin fecha de fin
+  ansible.builtin.command:
+    cmd: >-
+      ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b ou=personas,{{ ldap_base_dn_rol }}
+      (&(objectClass=inetOrgPerson)(uid=tmp-*)(!(pwdEndTime=*))) dn
+  register: ldap_tmp_sin_fecha
+  changed_when: false
+
+- name: Fecha de fin de las temporales (pwdEndTime bloquea el bind; shadowExpire para PAM)
+  community.general.ldap_attrs:
+    dn: "{{ item }}"
+    attributes:
+      pwdEndTime: "{{ ldap_expira_temporales | replace('-', '') }}060000Z"   # 00:00 en México
+      shadowExpire: "{{ ((ldap_expira_temporales | to_datetime('%Y-%m-%d')) - ('1970-01-01' | to_datetime('%Y-%m-%d'))).days }}"
+    state: exact
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_tmp_sin_fecha.stdout_lines | select('match', '^dn: ') | map('regex_replace', '^dn: ', '') | list }}"
+
+- name: Bajas (bloqueo permanente del bind)
+  community.general.ldap_attrs:
+    dn: "{{ ldap_dn_usuarios[item] }}"
+    attributes:
+      pwdAccountLockedTime: "000001010000Z"
+      shadowExpire: "1"
+    state: exact
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_usuarios_baja | select('in', ldap_dn_usuarios) | list }}"
+
+- name: Grupos
+  community.general.ldap_entry:
+    dn: "cn={{ item.nombre }},ou=grupos,{{ ldap_base_dn_rol }}"
+    objectClass: groupOfNames
+    attributes:
+      cn: "{{ item.nombre }}"
+      member: "{{ (item.miembros | map('extract', ldap_dn_usuarios) | list) or [ldap_marcador_grupo_dn] }}"
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_grupos }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+
+- name: Miembros y descripción de los grupos
+  community.general.ldap_attrs:
+    dn: "cn={{ item.nombre }},ou=grupos,{{ ldap_base_dn_rol }}"
+    attributes:
+      description: "{{ item.descripcion }}"
+      member: "{{ (item.miembros | map('extract', ldap_dn_usuarios) | list) or [ldap_marcador_grupo_dn] }}"
+    state: exact
+    server_uri: "{{ ldap_uri }}"
+  loop: "{{ ldap_grupos }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+
+- name: El directorio acepta binds con StartTLS en la IP de la ficha
+  ansible.builtin.command:
+    cmd: ldapwhoami -ZZ -x -H ldap://{{ ip_ficha }} -D {{ ldap_admin_dn }} -y /dev/stdin
+    stdin: "{{ vault_ldap_admin_password }}"
+    stdin_add_newline: false
+  environment:
+    LDAPTLS_CACERT: /etc/ldap/tls/ldap.crt
+  changed_when: false
+  no_log: true

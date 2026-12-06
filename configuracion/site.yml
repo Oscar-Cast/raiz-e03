@@ -22,7 +22,8 @@
 # --- U5 · Identidad (Fátima) — va primero: los demás dependen de LDAP/AD/IdP
 - name: Directorio LDAP
   hosts: ldap
-  roles: []          # - ldap
+  roles:
+    - ldap
 
 - name: Active Directory
   hosts: ad

@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Fátima (equipo e03)
+  description: Directorio LDAP dc=litoralcafe,dc=mx con OpenLDAP en hq-xal-ldap01 (Proyecto RAÍZ, U5)
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []
