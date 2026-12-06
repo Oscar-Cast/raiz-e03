@@ -19,6 +19,7 @@ cuentas de servicio están en el vault.
 | Aplicación | DN | Contraseña en el vault |
 |---|---|---|
 | IdP (Keycloak) | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` | `vault_ldap_bind_idp_password` |
+| Correo Linux (ben-coa-mail01) | `cn=correo,ou=servicios,dc=litoralcafe,dc=mx` | `vault_ldap_bind_correo_password` |
 
 ¿Tu servicio necesita su propia cuenta? Abre un issue "Contrato entre servicios"; se agrega en
 `ldap_servicios` del rol `ldap` junto con su clave del vault.

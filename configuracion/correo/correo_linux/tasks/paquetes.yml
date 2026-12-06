@@ -1,0 +1,50 @@
+---
+- name: Postfix sin configuración de fábrica (la escribe el rol)
+  ansible.builtin.debconf:
+    name: postfix
+    question: postfix/main_mailer_type
+    value: No configuration
+    vtype: select
+
+- name: Paquetes de correo
+  ansible.builtin.apt:
+    name:
+      - postfix
+      - postfix-ldap
+      - dovecot-core
+      - dovecot-imapd
+      - dovecot-lmtpd
+      - dovecot-ldap
+      - opendkim
+      - opendkim-tools
+      - opendmarc
+      - publicsuffix
+      - openssl
+      - ldap-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Grupo y usuario dueños de los buzones
+  ansible.builtin.group:
+    name: vmail
+    gid: "{{ correo_linux_vmail_uid }}"
+    system: true
+
+- name: Usuario vmail
+  ansible.builtin.user:
+    name: vmail
+    uid: "{{ correo_linux_vmail_uid }}"
+    group: vmail
+    home: "{{ correo_linux_vmail_dir }}"
+    shell: /usr/sbin/nologin
+    system: true
+    create_home: false
+
+- name: Carpeta de buzones
+  ansible.builtin.file:
+    path: "{{ correo_linux_vmail_dir }}"
+    state: directory
+    owner: vmail
+    group: vmail
+    mode: "0770"

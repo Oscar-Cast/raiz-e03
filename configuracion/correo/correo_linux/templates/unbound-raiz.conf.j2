@@ -1,0 +1,21 @@
+# Gestionado por Ansible (rol correo_linux). Solo laboratorio.
+server:
+    interface: 127.0.0.1
+    access-control: 127.0.0.0/8 allow
+    # Sin validación DNSSEC: los reenvíos (NAT y MagicDNS) no la garantizan en el laboratorio
+    module-config: "iterator"
+    local-zone: "{{ correo_linux_dominio }}." transparent
+    local-data: "{{ correo_linux_dominio }}. IN MX 10 {{ correo_linux_nombre }}."
+    local-data: "{{ correo_linux_nombre }}. IN A {{ correo_linux_ip }}"
+    local-data: '{{ correo_linux_dominio }}. IN TXT "{{ correo_linux_spf }}"'
+{% set txt = 'v=DKIM1; k=rsa; p=' ~ correo_linux_dkim_p %}
+    local-data: '{{ correo_linux_selector }}._domainkey.{{ correo_linux_dominio }}. IN TXT {% for i in range(0, txt | length, 200) %}"{{ txt[i:i + 200] }}" {% endfor %}'
+    local-data: '_dmarc.{{ correo_linux_dominio }}. IN TXT "{{ correo_linux_dmarc }}"'
+
+forward-zone:
+    name: "{{ correo_linux_dns_tailscale }}."
+    forward-addr: 100.100.100.100
+
+forward-zone:
+    name: "."
+    forward-addr: {{ correo_linux_dns_reenvio_efectivo }}

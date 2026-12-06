@@ -1,0 +1,118 @@
+---
+- name: Consultas LDAP de Postfix (buzones, listas por grupo y remitentes autorizados)
+  ansible.builtin.template:
+    src: "ldap.cf.j2"
+    dest: "/etc/postfix/ldap-{{ item.nombre }}.cf"
+    owner: root
+    group: postfix
+    mode: "0640"
+  loop:
+    # Destinatarios válidos: todas las personas menos bajas (las de Córdoba se aceptan y se reenvían)
+    - nombre: buzones
+      filtro: "(&(objectClass=inetOrgPerson)(mail=%s){{ correo_linux_filtro_baja }})"
+      base: "{{ correo_linux_ldap_personas }}"
+      resultado: mail
+    # Quién puede enviar con cada dirección: personas (menos Córdoba y bajas) y cuentas de servicio con mail
+    - nombre: remitentes
+      filtro: "{{ correo_linux_filtro_login | replace('%{user}', '%s') }}"
+      base: "{{ correo_linux_ldap_base }}"
+      resultado: mail
+    # Listas: cada grupo; el rol ldap saca a las bajas de los grupos (y si quedara una, no tiene buzón)
+    - nombre: grupos
+      filtro: "(&(objectClass=groupOfNames)(cn=%u))"
+      base: "{{ correo_linux_ldap_grupos }}"
+      resultado: mail
+      grupo: true
+    # Personas de Córdoba: su correo va al correo Windows (transporte "cordoba")
+    - nombre: cordoba
+      filtro: "(&(objectClass=inetOrgPerson)(mail=%s)(ou:dn:={{ correo_linux_sitio_windows }}))"
+      base: "{{ correo_linux_ldap_personas }}"
+      resultado: mail
+      formato: "cordoba:[{{ correo_linux_windows_destino }}]"
+  loop_control:
+    label: "{{ item.nombre }}"
+  no_log: true
+  notify: Recargar postfix
+
+- name: Alias fijos (postmaster, dmarc, abuse)
+  ansible.builtin.copy:
+    dest: /etc/postfix/alias-virtuales
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol correo_linux)
+      {% for de, a in correo_linux_alias.items() %}
+      {{ de }}@{{ correo_linux_dominio }} {{ a }}@{{ correo_linux_dominio }}
+      {% endfor %}
+  notify: [Indexar alias, Recargar postfix]
+
+- name: Rutas de laboratorio (el dominio de prueba va al receptor del 2525)
+  ansible.builtin.copy:
+    dest: /etc/postfix/transporte
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol correo_linux)
+      {% if correo_linux_receptor_lab %}
+      {{ correo_linux_receptor_dominio }} laboratorio:[{{ correo_linux_ip }}]:2525
+      {% endif %}
+  notify: [Indexar rutas, Recargar postfix]
+
+- name: Usuario del buzón del receptor de prueba
+  ansible.builtin.user:
+    name: "{{ correo_linux_receptor_usuario }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+  when: correo_linux_receptor_lab
+
+- name: Todo lo que llega al receptor de prueba va a su buzón local
+  ansible.builtin.copy:
+    dest: /etc/postfix/receptor.regexp
+    mode: "0644"
+    content: |
+      /@{{ correo_linux_receptor_dominio | regex_escape }}$/ {{ correo_linux_receptor_usuario }}@localhost
+  when: correo_linux_receptor_lab
+  notify: Recargar postfix
+
+- name: Alias locales (el correo de root y de los servicios va a postmaster@)
+  ansible.builtin.copy:
+    dest: /etc/aliases
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol correo_linux)
+      postmaster: root
+      mailer-daemon: postmaster
+      root: postmaster@{{ correo_linux_dominio }}
+  notify: [Indexar aliases locales, Recargar postfix]
+
+- name: Índice de los alias locales al instalar
+  ansible.builtin.meta: flush_handlers
+
+- name: Servidores de correo que entregan aquí sin autenticarse (el correo Windows de Córdoba)
+  ansible.builtin.copy:
+    dest: /etc/postfix/servidores-correo.cidr
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol correo_linux)
+      {% for ip in correo_linux_windows_ips %}
+      {{ ip }}/32 OK
+      {% endfor %}
+  notify: Recargar postfix
+
+- name: Configuración principal de Postfix
+  ansible.builtin.template:
+    src: main.cf.j2
+    dest: /etc/postfix/main.cf
+    mode: "0644"
+  notify: Recargar postfix
+
+- name: Servicios de Postfix (envío 587 y receptor de laboratorio)
+  ansible.builtin.template:
+    src: master.cf.j2
+    dest: /etc/postfix/master.cf
+    mode: "0644"
+  notify: Reiniciar postfix
+
+- name: La configuración de Postfix es válida
+  ansible.builtin.command:
+    cmd: postfix check
+  changed_when: false

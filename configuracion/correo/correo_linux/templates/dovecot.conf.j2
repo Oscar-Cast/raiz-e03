@@ -1,0 +1,101 @@
+# Gestionado por Ansible (rol correo_linux). Dovecot 2.4.
+dovecot_config_version = 2.4.0
+dovecot_storage_version = 2.4.0
+
+protocols = imap lmtp
+listen = *
+
+# --- TLS obligatorio: sin STARTTLS no hay autenticación ---
+ssl = required
+ssl_server_cert_file = /etc/ssl/correo/mail.crt
+ssl_server_key_file = /etc/ssl/correo/mail.key
+ssl_min_protocol = TLSv1.2
+auth_allow_cleartext = no
+auth_mechanisms = plain login
+auth_username_format = %{user | lower}
+
+# --- Buzones (Maildir, dueño vmail) ---
+mail_driver = maildir
+mail_home = {{ correo_linux_vmail_dir }}/%{user | domain}/%{user | username}
+mail_path = ~/Maildir
+mail_uid = vmail
+mail_gid = vmail
+first_valid_uid = {{ correo_linux_vmail_uid }}
+last_valid_uid = {{ correo_linux_vmail_uid }}
+
+namespace inbox {
+  inbox = yes
+  mailbox Drafts {
+    special_use = \Drafts
+    auto = subscribe
+  }
+  mailbox Sent {
+    special_use = \Sent
+    auto = subscribe
+  }
+  mailbox Junk {
+    special_use = \Junk
+    auto = subscribe
+  }
+  mailbox Trash {
+    special_use = \Trash
+    auto = subscribe
+  }
+}
+
+# --- Autenticación contra el LDAP (bind como el usuario: ppolicy aplica a bajas y temporales) ---
+ldap_uris = {{ correo_linux_ldap_url }}
+ldap_starttls = yes
+# La CA del LDAP va en /etc/ldap/ldap.conf (TLS_CACERT): Dovecot 2.4 no la pasa a libldap
+ldap_auth_dn = {{ correo_linux_ldap_bind_dn }}
+!include /etc/dovecot/ldap-secreto.conf
+ldap_base = {{ correo_linux_ldap_base }}
+
+passdb ldap {
+  ldap_bind = yes
+  ldap_filter = {{ correo_linux_filtro_login }}
+}
+
+userdb static {
+  fields {
+    uid = vmail
+    gid = vmail
+    home = {{ correo_linux_vmail_dir }}/%{user | domain}/%{user | username}
+  }
+}
+
+# --- Servicios ---
+service imap-login {
+  inet_listener imap {
+    port = 143
+  }
+  inet_listener imaps {
+    port = 0
+  }
+}
+
+service lmtp {
+  unix_listener /var/spool/postfix/private/dovecot-lmtp {
+    mode = 0600
+    user = postfix
+    group = postfix
+  }
+}
+
+service auth {
+  unix_listener /var/spool/postfix/private/auth {
+    mode = 0660
+    user = postfix
+    group = postfix
+  }
+  unix_listener auth-userdb {
+    mode = 0600
+    user = vmail
+  }
+}
+
+protocol lmtp {
+  postmaster_address = postmaster@{{ correo_linux_dominio }}
+}
+
+log_path = syslog

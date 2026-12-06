@@ -50,7 +50,8 @@
 # --- U3 · Correo (Fátima)
 - name: Correo Linux
   hosts: correo_linux
-  roles: []          # - correo_linux
+  roles:
+    - correo_linux
 
 - name: Correo Windows
   hosts: correo_windows
