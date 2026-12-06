@@ -9,3 +9,6 @@ portal_db_host: "{{ hostvars[groups['db'][0]].ip_ficha }}"
 portal_db_nombre: trazabilidad
 portal_db_usuario: portal
 portal_db_password: "{{ vault_db_password }}"
+# Pool de conexiones de la app (psycopg_pool). PostgreSQL acepta 100 por omisión.
+portal_db_pool_min: 2
+portal_db_pool_max: 10
