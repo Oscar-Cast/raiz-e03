@@ -2,76 +2,132 @@
 # El LDAP ya rechaza el bind de bajas y temporales vencidas (ppolicy), así que no pueden iniciar
 # sesión. Aquí además se deshabilitan en Keycloak y se cierran sus sesiones abiertas, leyendo la
 # lista del propio LDAP (una sola fuente de verdad: nadie las deshabilita a mano).
-# Solo el centinela de baja (000001010000Z, rol ldap): los bloqueos temporales de la ppolicy
-# (10 intentos, 900 s) también escriben pwdAccountLockedTime y no deben volverse bajas.
-- name: Cuentas bloqueadas o vencidas en el LDAP
-  ansible.builtin.command:
-    cmd: >-
-      ldapsearch -ZZ -LLL -x -H {{ idp_ldap_url }} -D {{ idp_ldap_bind_dn }} -y /dev/stdin
-      -b {{ idp_ldap_usuarios_dn }}
-      (|(pwdAccountLockedTime=000001010000Z)(pwdEndTime<={{ now(utc=true).strftime('%Y%m%d%H%M%SZ') }})) uid
-    stdin: "{{ vault_ldap_bind_idp_password }}"
-    stdin_add_newline: false
-  environment:
-    LDAPTLS_CACERT: "{{ idp_dir }}/certs/ldap-ca.crt"
-  register: idp_ldap_bloqueadas
-  changed_when: false
+# Lo hace files/bajas-keycloak.py: cada idp_bajas_minutos con un temporizador, y también en esta corrida.
+
+# Cliente propio y con lo mínimo (usuarios del realm), para no dejar en el host el secreto de
+# raiz-ansible, que administra todo Keycloak. El secreto se genera aquí: no va en el repo ni en el vault.
+- name: Secreto del cliente de bajas (se genera una vez en el host)
+  ansible.builtin.shell: umask 077 && openssl rand -hex 32 > /etc/keycloak/bajas.secreto
+  args:
+    creates: /etc/keycloak/bajas.secreto
+
+- name: Leer el secreto del cliente de bajas
+  ansible.builtin.slurp:
+    src: /etc/keycloak/bajas.secreto
+  register: idp_bajas_secreto
   no_log: true
 
-- name: Lista de uids bloqueados
-  ansible.builtin.set_fact:
-    idp_bloqueados: "{{ idp_ldap_bloqueadas.stdout_lines | select('match', '^uid: ') | map('regex_replace', '^uid: ', '') | list }}"
-
-- name: Deshabilitar y cerrar sesiones de los bloqueados
-  when: idp_bloqueados | length > 0
+- name: Cliente de servicio de las bajas
+  module_defaults:
+    group/middleware_automation.keycloak.keycloak:
+      auth_keycloak_url: "{{ idp_url_local }}"
+      auth_realm: master
+      auth_client_id: "{{ idp_cliente_ansible }}"
+      auth_client_secret: "{{ vault_idp_ansible_client_secret }}"
+      validate_certs: false
   block:
-    - name: Token del cliente de servicio
-      ansible.builtin.uri:
-        url: "{{ idp_url_local }}/realms/master/protocol/openid-connect/token"
-        method: POST
-        body_format: form-urlencoded
-        body:
-          grant_type: client_credentials
-          client_id: "{{ idp_cliente_ansible }}"
-          client_secret: "{{ vault_idp_ansible_client_secret }}"
-        validate_certs: false
-      register: idp_token_bajas
+    - name: Cliente {{ idp_cliente_bajas }}
+      middleware_automation.keycloak.keycloak_client:
+        realm: "{{ idp_realm }}"
+        client_id: "{{ idp_cliente_bajas }}"
+        name: "Bajas del LDAP (rol idp de RAÍZ)"
+        public_client: false
+        client_authenticator_type: client-secret
+        secret: "{{ idp_bajas_secreto.content | b64decode | trim }}"
+        service_accounts_enabled: true
+        standard_flow_enabled: false
+        direct_access_grants_enabled: false
+        implicit_flow_enabled: false
+        attributes:
+          client_credentials.use_refresh_token: "false"
+        state: present
       no_log: true
 
-    - name: Usuarios de Keycloak que corresponden
-      ansible.builtin.uri:
-        url: "{{ idp_url_local }}/admin/realms/{{ idp_realm }}/users?username={{ item }}&exact=true&briefRepresentation=false"
-        headers:
-          Authorization: "Bearer {{ idp_token_bajas.json.access_token }}"
-        validate_certs: false
-      loop: "{{ idp_bloqueados }}"
-      register: idp_usuarios_bloqueados
+    - name: Scopes del cliente de bajas (kc-admin-api da acceso a la API de administración)
+      middleware_automation.keycloak.keycloak_client_scope_type:
+        realm: "{{ idp_realm }}"
+        client_id: "{{ idp_cliente_bajas }}"
+        default_client_scopes: [kc-admin-api, basic, roles]
 
-    - name: Deshabilitar en Keycloak
-      ansible.builtin.uri:
-        url: "{{ idp_url_local }}/admin/realms/{{ idp_realm }}/users/{{ item.json[0].id }}"
-        method: PUT
-        headers:
-          Authorization: "Bearer {{ idp_token_bajas.json.access_token }}"
-        body_format: json
-        body: { enabled: false }
-        validate_certs: false
-        status_code: [204]
-      loop: "{{ idp_usuarios_bloqueados.results | selectattr('json', 'truthy') | selectattr('json.0.enabled') | list }}"
-      loop_control:
-        label: "{{ item.item }}"
-      changed_when: true
-      register: idp_deshabilitados
+    - name: Solo puede gestionar usuarios del realm
+      middleware_automation.keycloak.keycloak_user_rolemapping:
+        realm: "{{ idp_realm }}"
+        service_account_user_client_id: "{{ idp_cliente_bajas }}"
+        client_id: realm-management
+        roles:
+          - name: manage-users
+        state: present
 
-    - name: Cerrar sus sesiones
-      ansible.builtin.uri:
-        url: "{{ idp_url_local }}/admin/realms/{{ idp_realm }}/users/{{ item.item.json[0].id }}/logout"
-        method: POST
-        headers:
-          Authorization: "Bearer {{ idp_token_bajas.json.access_token }}"
-        validate_certs: false
-        status_code: [204]
-      loop: "{{ idp_deshabilitados.results | default([]) }}"
-      loop_control:
-        label: "{{ item.item.item }}"
-      changed_when: true
+- name: Script de las bajas
+  ansible.builtin.copy:
+    src: bajas-keycloak.py
+    dest: /usr/local/sbin/bajas-keycloak
+    mode: "0750"
+
+- name: Configuración del script (contiene secretos)
+  ansible.builtin.copy:
+    dest: /etc/keycloak/bajas.json
+    mode: "0600"
+    content: "{{ idp_bajas_config | to_nice_json }}\n"
+  vars:
+    idp_bajas_config:
+      ldap_url: "{{ idp_ldap_url }}"
+      ldap_ca: "{{ idp_dir }}/certs/ldap-ca.crt"
+      ldap_bind_dn: "{{ idp_ldap_bind_dn }}"
+      ldap_password: "{{ vault_ldap_bind_idp_password }}"
+      ldap_usuarios_dn: "{{ idp_ldap_usuarios_dn }}"
+      keycloak_nombre: "{{ idp_nombre }}"
+      keycloak_puerto: "{{ idp_url_local | urlsplit('port') }}"
+      keycloak_ca: "{{ idp_dir }}/certs/tls.crt"
+      realm: "{{ idp_realm }}"
+      cliente: "{{ idp_cliente_bajas }}"
+      cliente_secreto: "{{ idp_bajas_secreto.content | b64decode | trim }}"
+  no_log: true
+
+- name: Servicio y temporizador de las bajas
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.nombre }}"
+    mode: "0644"
+    content: "{{ item.content }}"
+  loop:
+    - nombre: bajas-keycloak.service
+      content: |
+        [Unit]
+        Description=Bajas del LDAP en Keycloak (deshabilitar y cerrar sesiones)
+        After=network-online.target keycloak.service
+        Wants=network-online.target
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/bajas-keycloak
+        TimeoutStartSec=120
+        NoNewPrivileges=true
+        PrivateTmp=true
+        ProtectHome=true
+        ProtectSystem=strict
+    - nombre: bajas-keycloak.timer
+      content: |
+        [Unit]
+        Description=Bajas del LDAP en Keycloak cada {{ idp_bajas_minutos }} min
+
+        [Timer]
+        OnCalendar=*:0/{{ idp_bajas_minutos }}
+        AccuracySec=10s
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.nombre }}"
+  register: idp_bajas_unidades
+
+- name: Aplicar las bajas ahora
+  ansible.builtin.command: /usr/local/sbin/bajas-keycloak
+  register: idp_bajas
+  changed_when: idp_bajas.stdout | length > 0
+
+- name: Temporizador de las bajas
+  ansible.builtin.systemd_service:
+    name: bajas-keycloak.timer
+    state: "{{ 'restarted' if idp_bajas_unidades is changed else 'started' }}"
+    enabled: true
+    daemon_reload: true

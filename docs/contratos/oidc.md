@@ -15,7 +15,7 @@ vault** (`vault_oidc_<cliente>_secret`).
 | Scopes | `openid profile email` (el claim `groups` va siempre) |
 | Grupos | Claim **`groups`** (sin ruta) en `id_token`, `access_token` y `userinfo`: `ti`, `calidad-exportacion`, `planta-<sitio>` |
 | MFA | OTP obligatorio para el rol `admin` (miembros de `ti`) |
-| Bajas | Una cuenta dada de baja o una temporal vencida no inicia sesión y sus sesiones se cierran |
+| Bajas | Una cuenta dada de baja o una temporal vencida no inicia sesión (de inmediato) y sus sesiones del IdP se cierran en ≤ 2 min. La aplicación debe renovar el token cada pocos minutos para enterarse |
 
 ## Cómo llegar a `sso.litoralcafe.mx` en el laboratorio
 - **Nombre:** no está en DNS. Resolverlo a la IP de `hq-xal-idp01` (10.10.1.13 en `lan`, o su IP de
