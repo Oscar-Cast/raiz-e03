@@ -26,6 +26,7 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -123,6 +124,7 @@ def preparar_base(intentos: int = 30) -> None:
         try:
             with psycopg.connect(DATABASE_URL, **OPCIONES_CONEXION) as c:
                 c.execute(ESQUEMA)
+                auth.preparar_tabla(c)
                 if c.execute("SELECT count(*) AS n FROM lotes").fetchone()["n"] == 0:
                     with c.cursor() as cur:
                         cur.executemany("INSERT INTO lotes VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", LOTES)
@@ -159,6 +161,7 @@ app.add_middleware(
     https_only=os.environ.get("SESION_SEGURA", "false") == "true",
 )
 app.include_router(auth.router)
+auth.configurar(conectar)
 plantillas.env.globals["oidc_habilitado"] = auth.HABILITADO
 
 
@@ -212,26 +215,30 @@ def tienda(request: Request):
     return plantillas.TemplateResponse(request, "tienda.html", {"productos": productos})
 
 
-@app.get("/trazabilidad/interno", response_class=HTMLResponse)
-def trazabilidad_interna(request: Request):
-    u = auth.exigir_sesion(request, "trazabilidad")
-    if not isinstance(u, dict):
-        return u
-    if not auth.es_interno(u):
-        return plantillas.TemplateResponse(request, "prohibido.html", {"usuario": u}, status_code=403)
+def _lotes_internos():
     with conectar() as c:
-        lotes = c.execute(
+        return c.execute(
             "SELECT l.codigo, l.sitio, l.finca, l.fecha_cosecha, l.peso_kg, l.estado, "
             "count(e.id) AS eventos, max(e.fecha) AS ultimo "
             "FROM lotes l LEFT JOIN eventos e ON e.lote = l.codigo "
             "GROUP BY l.codigo ORDER BY l.fecha_cosecha DESC"
         ).fetchall()
+
+
+@app.get("/trazabilidad/interno", response_class=HTMLResponse)
+async def trazabilidad_interna(request: Request):
+    u = await auth.exigir_sesion(request, "trazabilidad")
+    if not isinstance(u, dict):
+        return u
+    if not auth.es_interno(u):
+        return plantillas.TemplateResponse(request, "prohibido.html", {"usuario": u}, status_code=403)
+    lotes = await run_in_threadpool(_lotes_internos)
     return plantillas.TemplateResponse(request, "interno.html", {"usuario": u, "lotes": lotes})
 
 
 @app.get("/tienda/cuenta", response_class=HTMLResponse)
-def cuenta(request: Request):
-    u = auth.exigir_sesion(request, "tienda")
+async def cuenta(request: Request):
+    u = await auth.exigir_sesion(request, "tienda")
     if not isinstance(u, dict):
         return u
     return plantillas.TemplateResponse(request, "cuenta.html", {"usuario": u})

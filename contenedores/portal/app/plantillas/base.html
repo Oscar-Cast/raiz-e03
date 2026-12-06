@@ -18,6 +18,7 @@
     button { padding: .5rem 1rem; background: var(--cafe); color: #fff; border: 0; }
     .agotado { color: #a33; }
     .sesion { float: right; }
+    .salir { display: inline; } .salir button { padding: 0; background: none; color: #fff; text-decoration: underline; cursor: pointer; }
     footer { text-align: center; font-size: .8rem; color: #776; padding: 2rem 1rem; }
   </style>
 </head>
@@ -28,9 +29,9 @@
     <a href="/tienda">Tienda</a>
     {% if oidc_habilitado %}
       <span class="sesion">
-      {% set u = request.session.get("usuario") %}
-      {% if u %}
-        {{ u.nombre }} · <a href="/auth/salir">Cerrar sesión</a>
+      {% if request.session.get("sid") %}
+        {{ request.session.get("nombre", "") }} ·
+        <form method="post" action="/auth/salir" class="salir"><button type="submit">Cerrar sesión</button></form>
       {% else %}
         <a href="/auth/entrar?app=trazabilidad&amp;siguiente=/trazabilidad/interno">Personal</a>
         <a href="/auth/entrar?app=tienda&amp;siguiente=/tienda/cuenta">Mi cuenta</a>

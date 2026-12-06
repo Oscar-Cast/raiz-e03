@@ -33,14 +33,22 @@ compra. Usa Authorization Code con PKCE S256 y el secreto de cada cliente (`vaul
 | `/trazabilidad`, `/trazabilidad/lote/<código>`, `/api/lotes/<código>`, `/tienda` | No | Cualquiera (es lo que consulta el importador) |
 | `/trazabilidad/interno` | `portal-trazabilidad` | Grupos `ti`, `calidad-exportacion` y `planta-<sitio>`; el resto ve 403 |
 | `/tienda/cuenta` | `tienda` | Cualquier cuenta del directorio |
-| `/auth/entrar`, `/auth/callback`, `/auth/salir` | — | Inicio y cierre de sesión (cierra también la sesión del IdP) |
+| `/auth/entrar`, `/auth/callback`, `/auth/salir` (POST) | — | Inicio y cierre de sesión (cierra también la sesión del IdP) |
 
 - El rol copia el certificado autofirmado del IdP desde `hq-xal-idp01` y lo usa como CA: nunca se
   desactiva la verificación de TLS.
 - `sso.litoralcafe.mx` no está en DNS: el contenedor lo resuelve con `extra_hosts` a la dirección con
   la que nube-app01 llega a `hq-xal-idp01` (Tailscale en `dev`).
-- La cookie de sesión va firmada con una clave que se genera una vez en el host
-  (`/opt/portal/sesion.secreto`, 0600) y no está en el repo. En `final` la cookie es solo HTTPS.
+- Una sesión abierta con un cliente no sirve para la otra aplicación: se pide el token del cliente
+  correcto (el SSO del IdP evita volver a escribir la contraseña).
+- La cookie solo lleva un identificador al azar, firmado con una clave que se genera una vez en el
+  host (`/opt/portal/sesion.secreto`, 0600; no está en el repo). En `final` la cookie es solo HTTPS.
+  Los tokens viven en la tabla `sesiones` de PostgreSQL (tope de 8 h).
+- **Bajas:** cada 5 min (`SESION_REVALIDAR_S`) el portal renueva el token con el IdP. Si la cuenta se
+  dio de baja, venció o su sesión se cerró en el IdP, el IdP lo rechaza y la sesión del portal se
+  borra. Una baja pierde el acceso en ≤ 5 min. Si el IdP no responde, la sesión tampoco se extiende.
+- `extra_hosts` fija la IP de `hq-xal-idp01` al aplicar el rol: si cambia (p. ej. su IP de
+  Tailscale), hay que volver a aplicar `make probar LIMITE=nube-app01`.
 - Como `ti` tiene MFA obligatorio, a quien sea de `ti` el IdP le pide el OTP.
 
 **Para probar desde el navegador** (laptop en la tailnet): agrega a tu archivo `hosts`
