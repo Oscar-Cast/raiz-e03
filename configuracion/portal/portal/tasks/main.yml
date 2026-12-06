@@ -119,4 +119,3 @@
   changed_when: false
   loop: [trazabilidad, tienda]
   when: portal_oidc | bool
-
