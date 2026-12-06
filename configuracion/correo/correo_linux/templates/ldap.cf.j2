@@ -1,0 +1,22 @@
+# Gestionado por Ansible (rol correo_linux): {{ item.nombre }}
+server_host = {{ correo_linux_ldap_url }}
+version = 3
+start_tls = yes
+tls_ca_cert_file = /etc/ssl/correo/ldap-ca.crt
+tls_require_cert = yes
+bind = yes
+bind_dn = {{ correo_linux_ldap_bind_dn }}
+bind_pw = {{ vault_ldap_bind_correo_password }}
+search_base = {{ item.base }}
+query_filter = {{ item.filtro }}
+domain = {{ correo_linux_dominio }}
+{% if item.grupo | default(false) %}
+# Lista por grupo: expande los miembros (member = DN) a su correo
+special_result_attribute = member
+leaf_result_attribute = mail
+{% else %}
+result_attribute = {{ item.resultado }}
+{% endif %}
+{% if item.formato is defined %}
+result_format = {{ item.formato }}
+{% endif %}

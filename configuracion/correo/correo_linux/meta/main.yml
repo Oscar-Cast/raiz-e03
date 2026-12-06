@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Fátima (equipo e03)
+  description: Correo Linux de litoralcafe.mx (Postfix, Dovecot, OpenDKIM, OpenDMARC) en ben-coa-mail01 (Proyecto RAÍZ, U3)
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []

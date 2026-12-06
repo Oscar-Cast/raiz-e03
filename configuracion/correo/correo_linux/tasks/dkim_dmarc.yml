@@ -1,0 +1,81 @@
+---
+- name: Carpeta de la llave DKIM
+  ansible.builtin.file:
+    path: /etc/opendkim/llaves
+    state: directory
+    owner: opendkim
+    group: opendkim
+    mode: "0700"
+
+- name: Llave privada DKIM (del vault; la misma que usa el correo Windows)
+  ansible.builtin.copy:
+    content: "{{ vault_correo_dkim_privada }}"
+    dest: "/etc/opendkim/llaves/{{ correo_linux_selector }}.private"
+    owner: opendkim
+    group: opendkim
+    mode: "0600"
+  no_log: true
+  notify: Reiniciar opendkim
+
+- name: Configuración de OpenDKIM (firma lo nuestro, verifica lo ajeno)
+  ansible.builtin.copy:
+    dest: /etc/opendkim.conf
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol correo_linux)
+      Syslog                  yes
+      UMask                   007
+      UserID                  opendkim
+      PidFile                 /run/opendkim/opendkim.pid
+      Socket                  inet:8891@127.0.0.1
+      Mode                    sv
+      Domain                  {{ correo_linux_dominio }}
+      Selector                {{ correo_linux_selector }}
+      KeyFile                 /etc/opendkim/llaves/{{ correo_linux_selector }}.private
+      Canonicalization        relaxed/relaxed
+      SignatureAlgorithm      rsa-sha256
+      OversignHeaders         From
+      # Firma: lo que entra por esta máquina o por el envío autenticado (587)
+      InternalHosts           127.0.0.1
+      MacroList               daemon_name|ORIGINATING
+      AuthservID              {{ correo_linux_nombre }}
+      {% if correo_linux_dns_lab %}
+      # Laboratorio: la llave DKIM solo existe en el unbound local (OpenDKIM no usa resolv.conf)
+      Nameservers             127.0.0.1
+      {% endif %}
+  notify: Reiniciar opendkim
+
+- name: Configuración de OpenDMARC (comprueba SPF y DMARC del correo que llega)
+  ansible.builtin.copy:
+    dest: /etc/opendmarc.conf
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol correo_linux)
+      Syslog                  true
+      UMask                   0002
+      UserID                  opendmarc
+      PidFile                 /run/opendmarc/opendmarc.pid
+      Socket                  inet:8893@127.0.0.1
+      AuthservID              {{ correo_linux_nombre }}
+      TrustedAuthservIDs      {{ correo_linux_nombre }}
+      SPFSelfValidate         true
+      SPFIgnoreResults        true
+      IgnoreAuthenticatedClients true
+      IgnoreHosts             /etc/opendmarc/ignorar
+      RejectFailures          false
+      PublicSuffixList        /usr/share/publicsuffix/public_suffix_list.dat
+  notify: Reiniciar opendmarc
+
+- name: Carpeta de OpenDMARC
+  ansible.builtin.file:
+    path: /etc/opendmarc
+    state: directory
+    mode: "0755"
+
+- name: Hosts que OpenDMARC no evalúa (solo esta máquina)
+  ansible.builtin.copy:
+    dest: /etc/opendmarc/ignorar
+    mode: "0644"
+    content: |
+      127.0.0.1
+  notify: Reiniciar opendmarc

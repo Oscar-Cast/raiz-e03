@@ -1,0 +1,60 @@
+---
+# Correo Linux de litoralcafe.mx (ficha 6.4) en ben-coa-mail01: Postfix + Dovecot + OpenDKIM + OpenDMARC
+correo_linux_dominio: "{{ dominio_publico }}"
+correo_linux_nombre: "mail.{{ dominio_publico }}"
+correo_linux_selector: "{{ dkim_selector }}"          # raiz2026, misma llave que el correo Windows
+correo_linux_ip: "{{ ip_ficha }}"
+
+# Buzones y listas desde el LDAP (#23), con StartTLS y la cuenta de servicio cn=correo
+correo_linux_ldap_host: hq-xal-ldap01
+# En dev las LAN de los sitios no se ven entre sí: se usa el nombre corto (resuelve por el search de
+# Tailscale y está en el certificado del LDAP). En lan/final, la IP de la ficha.
+correo_linux_ldap_url: "ldap://{{ hostvars[correo_linux_ldap_host].ip_ficha if entorno in ['lan', 'final'] else correo_linux_ldap_host }}"
+correo_linux_ldap_bind_dn: "cn=correo,ou=servicios,{{ ldap_base_dn }}"   # contraseña: vault_ldap_bind_correo_password
+correo_linux_ldap_base: "{{ ldap_base_dn }}"          # personas y cuentas de servicio con mail (monitoreo@)
+correo_linux_ldap_personas: "ou=personas,{{ ldap_base_dn }}"
+correo_linux_ldap_grupos: "ou=grupos,{{ ldap_base_dn }}"
+
+# Bajas: sin buzón, sin envío y sin inicio de sesión (centinela del rol ldap; no los bloqueos temporales)
+correo_linux_filtro_baja: "(!(pwdAccountLockedTime=000001010000Z))"
+
+# Reparto por sitio (ADR 0003/0007): este es el MX único; el correo de las personas de este sitio
+# del LDAP se reenvía con STARTTLS al correo Windows, que tiene sus buzones.
+correo_linux_sitio_windows: cordoba
+correo_linux_windows_host: ben-cor-mail01
+correo_linux_windows_destino: >-
+  {{ hostvars[correo_linux_windows_host].ip_ficha if entorno in ['lan', 'final']
+     else correo_linux_windows_host ~ '.' ~ correo_linux_dns_tailscale }}
+# Solo ese servidor puede entregar aquí como @litoralcafe.mx sin autenticarse (lo que envían las personas de Córdoba)
+correo_linux_windows_ips:
+  - "{{ hostvars[correo_linux_windows_host].ip_ficha }}"
+  - 100.105.70.19        # su IP de Tailscale (en dev llega por ahí)
+
+# Alias fijos (además de las listas: cada grupo del LDAP es una lista, p. ej. ti@)
+correo_linux_alias:
+  postmaster: rsolis
+  dmarc: rsolis
+  abuse: rsolis
+
+# Quién inicia sesión (IMAP y envío): personas y cuentas de servicio con mail, menos Córdoba y bajas
+correo_linux_filtro_login: >-
+  (&(mail=%{user})(|(objectClass=inetOrgPerson)(objectClass=simpleSecurityObject))(!(ou:dn:={{ correo_linux_sitio_windows }})){{ correo_linux_filtro_baja }})
+
+# Buzones en disco
+correo_linux_vmail_uid: 5000
+correo_linux_vmail_dir: /var/vmail
+
+# SPF que se publica (con el correo Windows, ver ADR 0003)
+correo_linux_spf: "v=spf1 mx ip4:{{ hostvars['ben-cor-mail01'].ip_ficha }} -all"
+correo_linux_dmarc: "v=DMARC1; p=quarantine; rua=mailto:dmarc@{{ correo_linux_dominio }}"
+
+# --- Solo laboratorio (se apagan solos en entorno final; ver ADR 0007) ---
+# DNS local con los registros de correo; reenvía la zona de Tailscale y todo lo demás al DNS de la NAT
+correo_linux_dns_lab: "{{ entorno != 'final' }}"
+correo_linux_dns_reenvio: ""        # vacío = el DNS que entrega el DHCP de la NAT (no siempre es el gateway)
+# Tailnet: el de tailnet_sufijo del inventario si está definido; si no (MagicDNS resuelve nombres cortos), este
+correo_linux_dns_tailscale: "{{ (tailnet_sufijo | default('') | regex_replace('^\\.', '')) or 'tailcec3e3.ts.net' }}"
+# Receptor de prueba en el 2525 (hace de servidor del cliente europeo y verifica SPF/DKIM/DMARC)
+correo_linux_receptor_lab: "{{ entorno != 'final' }}"
+correo_linux_receptor_dominio: "prueba.{{ dominio_lab }}"
+correo_linux_receptor_usuario: receptor-lab
