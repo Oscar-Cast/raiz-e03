@@ -1,8 +1,9 @@
 ---
 # Ansible entra con un cliente de servicio (client credentials). En una instalación nueva lo crea
-# el bootstrap de Keycloak (KC_BOOTSTRAP_ADMIN_CLIENT_*). En una que ya existía sin él, se crea una
-# sola vez con el admin humano; después el rol ya no usa la contraseña del admin.
-- name: ¿Entra el cliente de servicio de Ansible?
+# el bootstrap de Keycloak (KC_BOOTSTRAP_ADMIN_CLIENT_*). En una que ya existía sin él, se crea (o se
+# repara) una sola vez con el admin humano; después el rol ya no usa la contraseña del admin.
+# Keycloak 26.8 exige el scope kc-admin-api para usar la API de administración: sin él, 401.
+- name: Token del cliente de servicio de Ansible
   ansible.builtin.uri:
     url: "{{ idp_url_local }}/realms/master/protocol/openid-connect/token"
     method: POST
@@ -16,8 +17,18 @@
   register: idp_token_ansible
   no_log: true
 
-- name: Crear el cliente de servicio de Ansible (solo si no existe)
-  when: idp_token_ansible.status != 200
+- name: ¿El cliente de servicio puede usar la API de administración?
+  ansible.builtin.uri:
+    url: "{{ idp_url_local }}/admin/realms/master"
+    headers:
+      Authorization: "Bearer {{ idp_token_ansible.json.access_token }}"
+    validate_certs: false
+    status_code: [200, 401, 403]
+  register: idp_api_ansible
+  when: idp_token_ansible.status == 200
+
+- name: Crear o reparar el cliente de servicio (con el admin humano, solo si hace falta)
+  when: idp_token_ansible.status != 200 or idp_api_ansible.status != 200
   block:
     - name: Token del admin humano (una sola vez)
       ansible.builtin.uri:
@@ -32,6 +43,14 @@
         validate_certs: false
       register: idp_token_admin
       no_log: true
+
+    - name: ¿Existe ya el cliente de servicio?
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/admin/realms/master/clients?clientId={{ idp_cliente_ansible }}"
+        headers:
+          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+        validate_certs: false
+      register: idp_cliente_existe
 
     - name: Cliente de servicio de Ansible en master
       ansible.builtin.uri:
@@ -51,9 +70,10 @@
           implicitFlowEnabled: false
         validate_certs: false
         status_code: [201]
+      when: idp_cliente_existe.json | length == 0
       no_log: true
 
-    - name: Datos para dar el rol admin a su cuenta de servicio
+    - name: Datos del cliente, del rol admin y del scope kc-admin-api
       ansible.builtin.uri:
         url: "{{ idp_url_local }}/admin/realms/master/{{ item }}"
         headers:
@@ -62,8 +82,21 @@
       loop:
         - "clients?clientId={{ idp_cliente_ansible }}"
         - roles/admin
+        - client-scopes
       register: idp_datos_ansible
-      no_log: true
+
+    - name: Scope kc-admin-api para el cliente de servicio
+      ansible.builtin.uri:
+        url: "{{ idp_url_local }}/admin/realms/master/clients/{{ idp_cid }}/default-client-scopes/{{ idp_scope_admin }}"
+        method: PUT
+        headers:
+          Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
+        validate_certs: false
+        status_code: [204]
+      vars:
+        idp_cid: "{{ idp_datos_ansible.results[0].json[0].id }}"
+        idp_scope_admin: "{{ (idp_datos_ansible.results[2].json | selectattr('name', 'equalto', 'kc-admin-api') | first).id }}"
+      changed_when: true
 
     - name: Cuenta de servicio del cliente
       ansible.builtin.uri:
@@ -72,7 +105,6 @@
           Authorization: "Bearer {{ idp_token_admin.json.access_token }}"
         validate_certs: false
       register: idp_sa_ansible
-      no_log: true
 
     - name: Rol admin de master para la cuenta de servicio
       ansible.builtin.uri:
@@ -85,4 +117,3 @@
         validate_certs: false
         status_code: [204]
       changed_when: true
-      no_log: true

@@ -12,13 +12,17 @@ vault** (`vault_oidc_<cliente>_secret`).
 | Descubrimiento | `https://sso.litoralcafe.mx/realms/litoralcafe/.well-known/openid-configuration` |
 | Flujo | Authorization Code con **PKCE S256** (sin direct grant ni implícito) |
 | Autenticación del cliente | `client_secret_basic` / `client_secret_post` |
-| Scopes | `openid profile email` |
-| Grupos | Los de `ou=grupos` del LDAP (`ti`, `calidad-exportacion`, `planta-<sitio>`) |
+| Scopes | `openid profile email` (el claim `groups` va siempre) |
+| Grupos | Claim **`groups`** (sin ruta) en `id_token`, `access_token` y `userinfo`: `ti`, `calidad-exportacion`, `planta-<sitio>` |
 | MFA | OTP obligatorio para el rol `admin` (miembros de `ti`) |
-| Certificado | Autofirmado en el laboratorio: confiar en el `tls.crt` de `hq-xal-idp01` o usar verificación relajada solo en `dev` |
+| Bajas | Una cuenta dada de baja o una temporal vencida no inicia sesión y sus sesiones se cierran |
 
-En el laboratorio `sso.litoralcafe.mx` no está en DNS: resolverlo a la IP de `hq-xal-idp01`
-(10.10.1.13 en `lan`, o su IP de Tailscale en `dev`), por ejemplo en `/etc/hosts` del cliente.
+## Cómo llegar a `sso.litoralcafe.mx` en el laboratorio
+- **Nombre:** no está en DNS. Resolverlo a la IP de `hq-xal-idp01` (10.10.1.13 en `lan`, o su IP de
+  Tailscale en `dev`), por ejemplo en `/etc/hosts` del cliente.
+- **Certificado:** autofirmado. Copiarlo de `hq-xal-idp01:/opt/keycloak/certs/tls.crt`
+  (`ansible hq-xal-idp01 -m fetch -a "src=/opt/keycloak/certs/tls.crt dest=./ flat=true"`) y usarlo
+  como CA de confianza; no desactivar la verificación.
 
 ## Clientes
 | client_id | Aplicación | Responsable | Redirect URIs | Origen web | Secreto en el vault |
@@ -28,5 +32,7 @@ En el laboratorio `sso.litoralcafe.mx` no está en DNS: resolverlo a la IP de `h
 | `monitoreo` | Monitoreo (hq-xal-mon01) | Abdel | `https://hq-xal-mon01.int.litoralcafe.mx/*` | `https://hq-xal-mon01.int.litoralcafe.mx` | `vault_oidc_monitoreo_secret` |
 | `webmail` | Correo web | Fátima | `https://mail.litoralcafe.mx/*` | `https://mail.litoralcafe.mx` | `vault_oidc_webmail_secret` |
 
-¿Necesitas otra redirect URI (por ejemplo, una ruta exacta de callback)? Abre un issue
-"Contrato entre servicios" y se agrega en `idp_clientes` del rol.
+**Pendiente de acordar:** las redirect URIs de laboratorio, con el callback exacto de cada app (por
+ejemplo, `https://nube-app01.../oidc/callback` o `https://hq-xal-mon01.../oauth2/callback`). Se
+agregan en `idp_redirects_laboratorio` del rol; cuando estén, se reemplaza también el `/*` de
+producción por el callback exacto.

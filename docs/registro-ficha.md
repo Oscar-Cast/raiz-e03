@@ -40,7 +40,7 @@ mismo PR que lo introduce.
 | Admin del directorio LDAP | `cn=admin,dc=litoralcafe,dc=mx` (contraseña `vault_ldap_admin_password`) | Cuenta administrativa que crea Debian al instalar `slapd` |
 | Esquema de personas y grupos en LDAP | Usuarios `inetOrgPerson` + `shadowAccount` con `mail` = `<uid>@litoralcafe.mx`; grupos `groupOfNames` (un grupo sin miembros lleva a `cn=admin` como marcador) | `groupOfNames` lo entienden el IdP y el correo; `shadowAccount` permite expirar cuentas |
 | Expiración en LDAP | `shadowExpire` (días desde 1970): temporales = 1 de marzo de la temporada, solo al crear; bajas = `1` | Implementa "expiran a fin de febrero" y la baja inmediata (U5) |
-| IdP (hq-xal-idp01) | Keycloak 26.8.2 en Podman, HTTPS 443 (certificado autofirmado para `sso.litoralcafe.mx`), gestión solo en `127.0.0.1:9000` | Ver ADR 0006 |
+| IdP (hq-xal-idp01) | Keycloak 26.8.2 en Podman solo en 127.0.0.1:8443; nginx en 443 publica `/realms` y `/resources` (`/admin` y `master` solo desde 10.10.0.0/16, Tailscale y local); certificado autofirmado para `sso.litoralcafe.mx` | Ver ADR 0006 |
 | MFA administrativo | Rol de realm `admin` asignado al grupo `ti`; flujo `navegador-litoralcafe` exige OTP (TOTP 6 dígitos) a ese rol | "MFA obligatorio para cuentas administrativas" (ficha 6.5) |
 | Cuenta de servicio LDAP del IdP | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` (solo lectura) | Federación de Keycloak con el directorio |
 | Redirect URIs de los clientes OIDC | `https://trazabilidad.litoralcafe.mx/*`, `https://tienda.litoralcafe.mx/*`, `https://hq-xal-mon01.int.litoralcafe.mx/*`, `https://mail.litoralcafe.mx/*` | Ver `docs/contratos/oidc.md` |
@@ -48,3 +48,5 @@ mismo PR que lo introduce.
 | Expiración y bajas en LDAP | Overlay `ppolicy`: temporales con `pwdEndTime` = 1 de marzo de la temporada (solo donde falta); bajas con `pwdAccountLockedTime: 000001010000Z`; `shadowExpire` además para PAM | El servidor rechaza el bind: lo respetan IdP, correo y portal sin pasos manuales (U5) |
 | Política de contraseñas LDAP | `cn=politica-contrasenas,ou=servicios,dc=litoralcafe,dc=mx`: bloqueo tras 10 intentos fallidos por 15 min | Default de `ppolicy` |
 | Seguridad del LDAP | Sin lectura anónima; StartTLS con certificado `/etc/ldap/tls/ldap.crt` y `olcSecurity: simple_bind=64` | Las contraseñas no viajan en claro |
+| Cliente de servicio de Ansible en Keycloak | `raiz-ansible` (realm master, client credentials, scope `kc-admin-api`); secreto `vault_idp_ansible_client_secret` | Ansible administra Keycloak sin la contraseña del admin humano |
+| Claim de grupos en OIDC | `groups` (sin ruta) en id_token, access_token y userinfo de los 4 clientes | Autorización por grupo en portal y monitoreo |

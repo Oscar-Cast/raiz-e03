@@ -55,8 +55,17 @@
         standard_flow_enabled: false
         direct_access_grants_enabled: false
         implicit_flow_enabled: false
+        attributes:
+          client_credentials.use_refresh_token: "false"
         state: present
       no_log: true
+
+    # keycloak_client no agrega scopes a un cliente que ya existe: se fijan con keycloak_clientscope_type
+    - name: Scopes del cliente de servicio (kc-admin-api da acceso a la API de administración)
+      community.general.keycloak_clientscope_type:
+        realm: master
+        client_id: "{{ idp_cliente_ansible }}"
+        default_clientscopes: [kc-admin-api, acr, basic, email, profile, roles, web-origins]
 
     # --- realm litoralcafe ---
     - name: Realm de la ficha
@@ -93,6 +102,7 @@
           vendor: other
           connectionUrl: "{{ idp_ldap_url }}"
           startTls: true
+          connectionPooling: false           # Keycloak no permite StartTLS con conexiones reutilizadas
           useTruststoreSpi: always
           authType: simple
           bindDn: "{{ idp_ldap_bind_dn }}"
@@ -271,7 +281,6 @@
         base_url: "{{ item.url }}"
         redirect_uris: "{{ [item.url ~ '/*'] + (idp_redirects_laboratorio[item.id] | default([])) }}"
         web_origins: ["{{ item.url }}"]
-        default_client_scopes: [acr, basic, email, groups, profile, roles, web-origins]
         attributes:
           post.logout.redirect.uris: "{{ item.url }}/*"
           pkce.code.challenge.method: S256
@@ -280,6 +289,15 @@
       loop_control:
         label: "{{ item.id }}"
       no_log: true
+
+    - name: Scopes de los clientes OIDC (incluye groups)
+      community.general.keycloak_clientscope_type:
+        realm: "{{ idp_realm }}"
+        client_id: "{{ item.id }}"
+        default_clientscopes: [acr, basic, email, groups, profile, roles, web-origins]
+      loop: "{{ idp_clientes }}"
+      loop_control:
+        label: "{{ item.id }}"
 
 - name: El descubrimiento OIDC del realm responde
   ansible.builtin.uri:
