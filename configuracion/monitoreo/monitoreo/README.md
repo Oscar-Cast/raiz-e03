@@ -94,8 +94,13 @@ ansible-playbook pruebas/monitoreo-alerta.yml -e victima=ben-coa-srv01
   en `final`), solo desde gestión, ctl01 y la tailnet, con una cuenta del grupo `ti`. La pestaña
   *Alerts* muestra las alertas. Para cerrar la sesión:
   `https://hq-xal-mon01/oauth2/callback?logout=https%3A%2F%2Fhq-xal-mon01%2F`.
-  Desde el navegador (laptop en la tailnet): agrega `sso.litoralcafe.mx` al archivo `hosts` con la IP
-  de Tailscale de hq-xal-idp01 y acepta los certificados autofirmados de idp01 y de mon01.
+  Desde el navegador hay que agregar al archivo `hosts` de la laptop (y aceptar los certificados
+  autofirmados de idp01 y de mon01):
+  | Entorno | Entradas en `hosts` |
+  |---|---|
+  | `dev` (Tailscale) | `<IP de Tailscale de hq-xal-idp01>  sso.litoralcafe.mx` (`hq-xal-mon01` lo resuelve MagicDNS) |
+  | `lan` (sin MagicDNS) | `10.10.1.11  hq-xal-mon01` y `10.10.1.13  sso.litoralcafe.mx` |
+  | `final` | `10.10.1.11  hq-xal-mon01.int.litoralcafe.mx` y `10.10.1.13  sso.litoralcafe.mx`, mientras no estén en el DNS interno |
 - Las consultas desde Ansible (pruebas) se hacen en mon01 contra `http://127.0.0.1:9090`.
 - **Alertmanager** solo escucha en localhost de mon01. Para verlo o crear un silencio:
   `ssh -L 9093:127.0.0.1:9093 hq-xal-mon01` y abrir `http://localhost:9093`.

@@ -9,9 +9,23 @@
   vars:
     prom: http://127.0.0.1:9090
     emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
+    web: "{{ inventory_hostname ~ '.' ~ dominio_interno if entorno == 'final' else inventory_hostname }}"
   tasks:
     - name: Verificar monitoreo
       block:
+        # Sin esto, si mon01 no responde el rescue no se ejecuta (un host inalcanzable no es una
+        # falla) y el resumen de verificar.yml diría OK.
+        - name: "Comprobar si mon01 responde"
+          ansible.builtin.ping:
+          ignore_unreachable: true
+          register: alcanzable
+
+        - name: "mon01 responde por SSH"
+          ansible.builtin.assert:
+            that: not (alcanzable.unreachable | default(false))
+            fail_msg: "{{ inventory_hostname }} no responde: {{ alcanzable.msg | default('inalcanzable') }}"
+            quiet: true
+
         - name: "Prometheus está listo"
           ansible.builtin.uri:
             url: "{{ prom }}/-/ready"
@@ -45,21 +59,21 @@
             timeout: 5
           delegate_to: localhost
 
-        # Accept: text/html porque mod_auth_openidc responde 401 (no 302) a lo que no parece navegador
+        # Con el nombre del callback (con 127.0.0.1 mod_auth_openidc da 500 por las cookies) y
+        # Accept: text/html (si no, responde 401 en lugar de mandar al IdP).
         - name: "Sin sesión, el 443 manda al IdP (cliente monitoreo, PKCE S256)"
-          ansible.builtin.uri:
-            url: https://127.0.0.1/
-            ca_path: /etc/ssl/monitoreo/web.crt
-            headers:
-              Accept: text/html
-            follow_redirects: none
-            status_code: 302
+          ansible.builtin.command:
+            argv: [curl, --silent, --show-error, --output, /dev/null, --write-out, "%{http_code} %{redirect_url}",
+                   --cacert, /etc/ssl/monitoreo/web.crt, --resolve, "{{ web }}:443:127.0.0.1",
+                   --header, "Accept: text/html", "https://{{ web }}/"]
           register: login
+          changed_when: false
           failed_when: >-
-            login.status != 302
-            or not login.location.startswith(emisor ~ '/protocol/openid-connect/auth')
-            or 'client_id=monitoreo' not in login.location
-            or 'code_challenge_method=S256' not in login.location
+            login.rc != 0
+            or login.stdout.split(' ')[0] != '302'
+            or not login.stdout.split(' ', 1)[1].startswith(emisor ~ '/protocol/openid-connect/auth')
+            or 'client_id=monitoreo' not in login.stdout
+            or 'code_challenge_method=S256' not in login.stdout
       rescue:
         - name: Anotar la falla
           ansible.builtin.set_fact:

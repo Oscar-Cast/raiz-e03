@@ -1,6 +1,6 @@
 # ADR 0010 — Inicio de sesión del monitoreo con Apache y mod_auth_openidc
 
-- Estado: propuesto
+- Estado: aceptado
 - Fecha: 2026-12-06
 - Autor: Abdel
 

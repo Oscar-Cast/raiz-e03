@@ -16,7 +16,7 @@
     OIDCRedirectURI {{ mon_web_url }}{{ mon_oidc_callback }}
     OIDCPKCEMethod S256
     OIDCScope "openid profile email"
-    OIDCCryptoPassphrase {{ mon_oidc_clave_valor }}
+    OIDCCryptoPassphrase "exec:/bin/cat {{ mon_oidc_clave }}"
     OIDCRemoteUserClaim preferred_username
     OIDCPassClaimsAs none
     OIDCDefaultLoggedOutURL {{ mon_web_url }}/

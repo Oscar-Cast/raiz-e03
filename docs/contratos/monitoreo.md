@@ -45,6 +45,7 @@ del correo se valida con el nombre `mail.litoralcafe.mx`.
   con una cuenta del grupo `ti` (con OTP). El firewall de mon01 solo abre el 443 a las subredes de
   gestión, a `hq-xal-ctl01` y a la tailnet del equipo; el 9090 solo escucha en localhost de mon01,
   así que los playbooks que consultan Prometheus deben correr la consulta en mon01
-  (`http://127.0.0.1:9090`).
+  (`http://127.0.0.1:9090`). El navegador necesita `sso.litoralcafe.mx` (y, en `lan`, también
+  `hq-xal-mon01`) en su archivo `hosts`: tabla en el README del rol `monitoreo`.
 - Alertmanager: solo escucha en localhost de mon01. Se abre con un túnel:
   `ssh -L 9093:127.0.0.1:9093 hq-xal-mon01` → `http://localhost:9093`.

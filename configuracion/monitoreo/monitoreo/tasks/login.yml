@@ -4,7 +4,7 @@
 # con el cliente `monitoreo` y sea del grupo `ti`. Todo es de Debian main (sin repositorios externos).
 - name: Apache y mod_auth_openidc
   ansible.builtin.apt:
-    name: [apache2, libapache2-mod-auth-openidc, openssl]
+    name: [apache2, libapache2-mod-auth-openidc, openssl, curl]
     state: present
     install_recommends: false
     update_cache: true
@@ -56,10 +56,11 @@
     group: root
     mode: "0755"
 
+# umask 077: la llave nace 0600 (no queda legible ni un instante antes de la tarea de permisos).
 - name: Certificado web de mon01
-  ansible.builtin.command:
+  ansible.builtin.shell:
     cmd: >-
-      openssl req -x509 -newkey rsa:2048 -nodes -days 825
+      umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 825
       -keyout {{ mon_web_llave }} -out {{ mon_web_cert }}
       -subj /CN={{ mon_web_nombre }}
       -addext subjectAltName={{ mon_web_san }}
@@ -70,6 +71,13 @@
       (',DNS:' ~ inventory_hostname ~ tailnet_sufijo) if tailnet_sufijo else '' }},IP:{{ ip_ficha }},IP:127.0.0.1
   notify: Recargar apache
 
+- name: Permisos del certificado web (público)
+  ansible.builtin.file:
+    path: "{{ mon_web_cert }}"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Permisos de la llave web
   ansible.builtin.file:
     path: "{{ mon_web_llave }}"
@@ -77,17 +85,12 @@
     group: root
     mode: "0600"
 
+# Apache la lee al arrancar (OIDCCryptoPassphrase "exec:/bin/cat ..."): no pasa por el controlador.
 - name: Clave de la cookie de sesión (se genera una vez en mon01; no va en el repo)
   ansible.builtin.shell: umask 077 && openssl rand -hex 32 > {{ mon_oidc_clave }}
   args:
     creates: "{{ mon_oidc_clave }}"
   notify: Recargar apache
-
-- name: Leer la clave de la cookie
-  ansible.builtin.slurp:
-    src: "{{ mon_oidc_clave }}"
-  register: mon_oidc_clave_b64
-  no_log: true
 
 - name: Módulos de Apache
   community.general.apache2_module:
@@ -100,7 +103,7 @@
 - name: Apache escucha solo en el 443
   ansible.builtin.copy:
     content: |
-      # {{ ansible_managed }}
+      # Gestionado por Ansible (rol monitoreo). Solo el 443: ver sites-available/monitoreo.conf
       Listen 443
     dest: /etc/apache2/ports.conf
     owner: root
@@ -114,7 +117,7 @@
     state: absent
   notify: Recargar apache
 
-# Lleva el secreto del cliente OIDC y la clave de la cookie: solo root lo lee y no se muestra en --diff.
+# Lleva el secreto del cliente OIDC: solo root lo lee y no se muestra en --diff.
 - name: Sitio del monitoreo
   ansible.builtin.template:
     src: apache-monitoreo.conf.j2
@@ -122,8 +125,6 @@
     owner: root
     group: root
     mode: "0600"
-  vars:
-    mon_oidc_clave_valor: "{{ mon_oidc_clave_b64.content | b64decode | trim }}"
   diff: false
   notify: Recargar apache
 
@@ -144,20 +145,20 @@
   ansible.builtin.meta: flush_handlers
 
 # Sin sesión, Apache manda al IdP con el cliente monitoreo, PKCE S256 y el callback registrado.
-# Accept: text/html porque mod_auth_openidc responde 401 (no 302) a lo que no parece un navegador.
+# Se pide con el nombre del callback (mod_auth_openidc da 500 si el nombre no coincide, por las
+# cookies) y --resolve lo lleva a 127.0.0.1 sin depender del DNS. Accept: text/html porque
+# mod_auth_openidc responde 401 (no 302) a lo que no parece un navegador.
 - name: Verificación — sin sesión, Prometheus manda al IdP con PKCE S256
-  ansible.builtin.uri:
-    url: https://127.0.0.1/
-    ca_path: "{{ mon_web_cert }}"
-    headers:
-      Accept: text/html
-    follow_redirects: none
-    status_code: 302
+  ansible.builtin.command:
+    argv: [curl, --silent, --show-error, --output, /dev/null, --write-out, "%{http_code} %{redirect_url}",
+           --cacert, "{{ mon_web_cert }}", --resolve, "{{ mon_web_nombre }}:443:127.0.0.1",
+           --header, "Accept: text/html", "{{ mon_web_url }}/"]
   register: mon_login
   failed_when: >-
-    mon_login.status != 302
-    or not mon_login.location.startswith(mon_oidc_emisor ~ '/protocol/openid-connect/auth')
-    or 'code_challenge_method=S256' not in mon_login.location
-    or 'client_id=' ~ mon_oidc_cliente not in mon_login.location
-    or 'redirect_uri=' ~ ((mon_web_url ~ mon_oidc_callback) | urlencode | replace('/', '%2F')) not in mon_login.location
+    mon_login.rc != 0
+    or mon_login.stdout.split(' ')[0] != '302'
+    or not mon_login.stdout.split(' ', 1)[1].startswith(mon_oidc_emisor ~ '/protocol/openid-connect/auth')
+    or 'code_challenge_method=S256' not in mon_login.stdout
+    or 'client_id=' ~ mon_oidc_cliente not in mon_login.stdout
+    or 'redirect_uri=' ~ ((mon_web_url ~ mon_oidc_callback) | urlencode | replace('/', '%2F')) not in mon_login.stdout
   changed_when: false
