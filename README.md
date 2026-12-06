@@ -33,6 +33,6 @@ make nube-destruir           # recursos de nube (Terraform)
 ## Documentación
 
 - `docs/ARRANQUE.md` — cómo poner a funcionar el equipo paso a paso (empieza aquí)
-- `docs/registro-ficha.md` — datos nuevos que no estaban en la ficha
+- `docs/registro-ficha.md` — datos nuevos que no estaban en la ficha (índice; un archivo por unidad en `docs/registro-ficha/`)
 - `docs/adr/` — decisiones de arquitectura
 - `CLAUDE.md` — reglas que siguen los agentes de Claude Code
