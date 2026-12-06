@@ -1,0 +1,65 @@
+---
+# Keycloak en contenedor (Podman de Debian), versión fijada
+idp_imagen: quay.io/keycloak/keycloak:26.8.2
+idp_nombre: "sso.{{ dominio_publico }}"          # ficha 6.4: sso.litoralcafe.mx
+idp_url_publica: "https://{{ idp_nombre }}"
+idp_url_local: https://127.0.0.1:8443            # Keycloak solo escucha en local; nginx publica el 443
+idp_dir: /opt/keycloak
+idp_heap: "-Xms256m -Xmx768m"                    # la VM tiene 2 GB
+idp_admin_usuario: admin                         # admin humano del realm master (OTP obligatorio)
+
+# Redes desde las que nginx deja pasar /admin y /realms/master (fuera de ellas: 404)
+idp_redes_admin:
+  - 127.0.0.1/32
+  - 10.10.0.0/16          # red de la ficha
+  - 100.64.0.0/10         # Tailscale (modo dev)
+
+# Ansible administra Keycloak con un cliente de servicio (client credentials), no con el admin humano
+idp_cliente_ansible: raiz-ansible                # secreto: vault_idp_ansible_client_secret
+# Plan B si el cliente de servicio se rompe: cliente temporal creado con kc.sh bootstrap-admin service.
+# Su secreto se pasa solo en esa corrida (-e idp_rescate_secreto=...) y el rol lo borra al terminar.
+idp_rescate_cliente: raiz-rescate
+
+# Respaldo diario de /opt/keycloak/data (H2: guarda los OTP enrolados y las sesiones)
+idp_respaldo_hora: "03:30"
+idp_respaldo_dias: 7
+
+# Federación con el directorio LDAP (#23), solo lectura y con StartTLS
+idp_ldap_host: hq-xal-ldap01
+idp_ldap_url: "ldap://{{ hostvars[idp_ldap_host].ip_ficha }}"
+idp_ldap_bind_dn: "cn=idp,ou=servicios,{{ ldap_base_dn }}"   # contraseña: vault_ldap_bind_idp_password
+idp_ldap_usuarios_dn: "ou=personas,{{ ldap_base_dn }}"
+idp_ldap_grupos_dn: "ou=grupos,{{ ldap_base_dn }}"
+
+# MFA obligatorio para cuentas administrativas = miembros del grupo ti de la ficha
+idp_grupo_mfa: ti
+idp_rol_admin: admin
+
+# Un cliente OIDC por aplicación (ficha 6.5). El secreto de cada uno está en el vault.
+# callback: ruta exacta de retorno (contrato docs/contratos/oidc.md). Sin callback acordado se usa "/*".
+idp_clientes:
+  - id: portal-trazabilidad
+    nombre: "Portal de trazabilidad"
+    url: "https://trazabilidad.{{ dominio_publico }}"
+    callback: /auth/callback
+    secreto: vault_oidc_portal_trazabilidad_secret
+  - id: tienda
+    nombre: "Tienda en línea"
+    url: "https://tienda.{{ dominio_publico }}"
+    callback: /auth/callback
+    secreto: vault_oidc_tienda_secret
+  - id: monitoreo
+    nombre: "Monitoreo"
+    url: "https://hq-xal-mon01.{{ dominio_interno }}"
+    secreto: vault_oidc_monitoreo_secret
+  - id: webmail
+    nombre: "Correo web"
+    url: "https://mail.{{ dominio_publico }}"
+    secreto: vault_oidc_webmail_secret
+
+# Origen de laboratorio por cliente: se le agregan el callback, el destino tras cerrar sesión y el
+# origen web. El portal y la tienda los sirve la misma app en nube-app01 (por HTTP: solo se publica
+# por Tailscale, ADR 0002). monitoreo: lo define Abdel. webmail: no hay correo web todavía.
+idp_origenes_laboratorio:
+  portal-trazabilidad: http://nube-app01
+  tienda: http://nube-app01

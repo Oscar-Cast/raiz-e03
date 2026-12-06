@@ -53,8 +53,17 @@ mismo PR que lo introduce.
 | Correo de alertas | De `monitoreo@litoralcafe.mx` a `ti@litoralcafe.mx` por SMTP 25 | U1: las alertas llegan al área de TI (buzón a cargo de U3) |
 | Admin del directorio LDAP | `cn=admin,dc=litoralcafe,dc=mx` (contraseña `vault_ldap_admin_password`) | Cuenta administrativa que crea Debian al instalar `slapd` |
 | Esquema de personas y grupos en LDAP | Usuarios `inetOrgPerson` + `shadowAccount` con `mail` = `<uid>@litoralcafe.mx`; grupos `groupOfNames` (un grupo sin miembros lleva `cn=sin-miembros,ou=servicios` como marcador) | `groupOfNames` lo entienden el IdP y el correo; `shadowAccount` permite expirar cuentas |
+| Esquema de personas y grupos en LDAP | Usuarios `inetOrgPerson` + `shadowAccount` con `mail` = `<uid>@litoralcafe.mx`; grupos `groupOfNames` (un grupo sin miembros lleva a `cn=admin` como marcador) | `groupOfNames` lo entienden el IdP y el correo; `shadowAccount` permite expirar cuentas |
+| Expiración en LDAP | `shadowExpire` (días desde 1970): temporales = 1 de marzo de la temporada, solo al crear; bajas = `1` | Implementa "expiran a fin de febrero" y la baja inmediata (U5) |
+| IdP (hq-xal-idp01) | Keycloak 26.8.2 en Podman solo en 127.0.0.1:8443; nginx en 443 publica `/realms` y `/resources` (`/admin` y `master` solo desde 10.10.0.0/16, Tailscale y local); certificado autofirmado para `sso.litoralcafe.mx` | Ver ADR 0006 |
+| MFA administrativo | Rol de realm `admin` asignado al grupo `ti`; flujo `navegador-litoralcafe` exige OTP (TOTP 6 dígitos) a ese rol | "MFA obligatorio para cuentas administrativas" (ficha 6.5) |
+| Cuenta de servicio LDAP del IdP | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` (solo lectura) | Federación de Keycloak con el directorio |
+| Redirect URIs de los clientes OIDC | `https://trazabilidad.litoralcafe.mx/*`, `https://tienda.litoralcafe.mx/*`, `https://hq-xal-mon01.int.litoralcafe.mx/*`, `https://mail.litoralcafe.mx/*` | Ver `docs/contratos/oidc.md` |
+| Secretos nuevos del IdP | `vault_ldap_bind_idp_password`, `vault_oidc_{portal_trazabilidad,tienda,monitoreo,webmail}_secret` | Bind del IdP al LDAP y secreto de cada cliente OIDC |
 | Expiración y bajas en LDAP | Overlay `ppolicy`: temporales con `pwdEndTime` = 1 de marzo de la temporada (solo donde falta); bajas con `pwdAccountLockedTime: 000001010000Z`; `shadowExpire` además para PAM | El servidor rechaza el bind: lo respetan IdP, correo y portal sin pasos manuales (U5) |
 | Política de contraseñas LDAP | `cn=politica-contrasenas,ou=servicios,dc=litoralcafe,dc=mx`: bloqueo tras 10 intentos fallidos por 15 min | Default de `ppolicy` |
 | Seguridad del LDAP | Sin lectura anónima; StartTLS con certificado `/etc/ldap/tls/ldap.crt` y `olcSecurity: simple_bind=64` | Las contraseñas no viajan en claro |
 | Cuenta de servicio LDAP del IdP | `cn=idp,ou=servicios,dc=litoralcafe,dc=mx` (solo lectura); contraseña `vault_ldap_bind_idp_password` | Federación de Keycloak (#24) |
+| Cliente de servicio de Ansible en Keycloak | `raiz-ansible` (realm master, client credentials, scope `kc-admin-api`); secreto `vault_idp_ansible_client_secret` | Ansible administra Keycloak sin la contraseña del admin humano |
+| Claim de grupos en OIDC | `groups` (sin ruta) en id_token, access_token y userinfo de los 4 clientes | Autorización por grupo en portal y monitoreo |
 | Pruebas de carga | Umbrales p95: portal 1 s, NAS 50 ms por bloque de 64 KiB, AD 500 ms; ≤ 1 % de errores. Resultados en `docs/pruebas-carga/`; archivos temporales en `/srv/nas/.carga-u2` (se borran al terminar) | U2, ver ADR 0009 |
