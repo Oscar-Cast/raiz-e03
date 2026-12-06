@@ -12,3 +12,13 @@ portal_db_password: "{{ vault_db_password }}"
 # Pool de conexiones de la app (psycopg_pool). PostgreSQL acepta 100 por omisión.
 portal_db_pool_min: 2
 portal_db_pool_max: 10
+
+# Inicio de sesión OIDC (docs/contratos/oidc.md). Un cliente por aplicación: portal-trazabilidad y tienda.
+portal_oidc: true
+portal_idp_host: "{{ groups['idp'][0] }}"                     # hq-xal-idp01
+portal_oidc_emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
+# En `final` cada app tiene su nombre público; en el laboratorio las dos se sirven en nube-app01 por
+# HTTP (solo Tailscale, ADR 0002). Deben coincidir con lo registrado en el IdP (#42).
+portal_url_trazabilidad: "{{ 'https://trazabilidad.' ~ dominio_publico if entorno == 'final' else 'http://' ~ inventory_hostname }}"
+portal_url_tienda: "{{ 'https://tienda.' ~ dominio_publico if entorno == 'final' else 'http://' ~ inventory_hostname }}"
+portal_sesion_segura: "{{ entorno == 'final' }}"               # cookie solo por HTTPS

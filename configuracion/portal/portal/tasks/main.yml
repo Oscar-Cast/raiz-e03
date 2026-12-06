@@ -25,6 +25,53 @@
     mode: preserve
   notify: Reconstruir portal
 
+- name: Inicio de sesión OIDC
+  when: portal_oidc | bool
+  block:
+    # El certificado del IdP es autofirmado: se copia de hq-xal-idp01 y se usa como CA (contrato
+    # oidc.md), en vez de desactivar la verificación. Al delegar hay que fijar ansible_host: el del
+    # inventario se calcula con inventory_hostname y se conectaría a nube-app01.
+    - name: Certificado del IdP (desde hq-xal-idp01)
+      ansible.builtin.slurp:
+        src: /opt/keycloak/certs/tls.crt
+      delegate_to: "{{ portal_idp_host }}"
+      vars:
+        ansible_host: "{{ hostvars[portal_idp_host].ip_ficha if entorno in ['lan', 'final'] else portal_idp_host ~ tailnet_sufijo }}"
+      become: true
+      register: portal_idp_crt
+
+    - name: CA del IdP para el contenedor
+      ansible.builtin.copy:
+        content: "{{ portal_idp_crt.content | b64decode }}"
+        dest: "{{ portal_dir }}/idp-ca.crt"
+        mode: "0644"
+      notify: Reconstruir portal
+
+    # sso.litoralcafe.mx no está en DNS en el laboratorio: el contenedor lo resuelve a la dirección
+    # con la que nube-app01 llega a hq-xal-idp01 (Tailscale en dev, IP de la ficha en lan/final).
+    - name: Dirección de hq-xal-idp01 vista desde este host
+      ansible.builtin.command: getent ahostsv4 {{ hostvars[portal_idp_host].ansible_host }}
+      register: portal_idp_getent
+      changed_when: false
+
+    - name: Clave de la cookie de sesión (se genera una vez en el host; no va en el repo)
+      ansible.builtin.shell: umask 077 && openssl rand -hex 32 > {{ portal_dir }}/sesion.secreto
+      args:
+        creates: "{{ portal_dir }}/sesion.secreto"
+      notify: Reconstruir portal
+
+    - name: Leer la clave de sesión
+      ansible.builtin.slurp:
+        src: "{{ portal_dir }}/sesion.secreto"
+      register: portal_sesion
+      no_log: true
+
+    - name: Datos de OIDC para las plantillas
+      ansible.builtin.set_fact:
+        portal_idp_ip: "{{ portal_idp_getent.stdout_lines[0].split()[0] }}"
+        portal_sesion_secreto: "{{ portal_sesion.content | b64decode | trim }}"
+      no_log: true
+
 - name: Variables de entorno (conexión a la base; contiene secretos)
   ansible.builtin.template:
     src: portal.env.j2
@@ -58,3 +105,17 @@
   retries: 20
   delay: 3
   changed_when: false
+
+- name: Verificación — el inicio de sesión manda al IdP con PKCE S256
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ portal_puerto }}/auth/entrar?app={{ item }}"
+    follow_redirects: none
+    status_code: 302
+  register: portal_entrar
+  failed_when: >-
+    portal_entrar.status != 302
+    or not portal_entrar.location.startswith(portal_oidc_emisor ~ '/protocol/openid-connect/auth')
+    or 'code_challenge_method=S256' not in portal_entrar.location
+  changed_when: false
+  loop: [trazabilidad, tienda]
+  when: portal_oidc | bool

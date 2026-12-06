@@ -10,10 +10,14 @@ La conexión sale de DATABASE_URL. Las peticiones toman conexiones de un pool (p
 de abrir una conexión TLS nueva a nube-db01 cada vez: en la prueba de carga de U2 (#48), abrirlas
 costaba en db01 casi tanta CPU como la app. Tamaño con DB_POOL_MIN / DB_POOL_MAX.
 
-El login OIDC (realm litoralcafe, clientes `tienda` y
-`portal-trazabilidad`) se agrega cuando exista el IdP (issue #24).
+Inicio de sesión con OIDC (realm litoralcafe, clientes `portal-trazabilidad` y `tienda`): ver
+app/auth.py. Rutas con sesión:
+- /trazabilidad/interno  vista interna de lotes (grupos ti, calidad-exportacion y planta-<sitio>)
+- /tienda/cuenta         datos de la cuenta de quien compra
+La consulta pública de lotes no pide sesión: es lo que usa el importador.
 """
 import os
+import secrets
 import time
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
@@ -22,8 +26,12 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware.sessions import SessionMiddleware
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
+
+from app import auth
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 DB_POOL_MIN = int(os.environ.get("DB_POOL_MIN", "2"))
@@ -116,6 +124,7 @@ def preparar_base(intentos: int = 30) -> None:
         try:
             with psycopg.connect(DATABASE_URL, **OPCIONES_CONEXION) as c:
                 c.execute(ESQUEMA)
+                auth.preparar_tabla(c)
                 if c.execute("SELECT count(*) AS n FROM lotes").fetchone()["n"] == 0:
                     with c.cursor() as cur:
                         cur.executemany("INSERT INTO lotes VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", LOTES)
@@ -141,6 +150,19 @@ async def ciclo_de_vida(_app: FastAPI):
 
 
 app = FastAPI(title="Litoral Café · Trazabilidad y tienda", lifespan=ciclo_de_vida, docs_url=None, redoc_url=None)
+# Sesión en una cookie firmada (sin estado en el contenedor). Sin SESION_SECRETO se usa uno al azar:
+# las sesiones no sobreviven a un reinicio, pero nunca queda una clave fija en el código.
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.environ.get("SESION_SECRETO") or secrets.token_urlsafe(32),
+    session_cookie="portal_sesion",
+    max_age=8 * 3600,
+    same_site="lax",
+    https_only=os.environ.get("SESION_SEGURA", "false") == "true",
+)
+app.include_router(auth.router)
+auth.configurar(conectar)
+plantillas.env.globals["oidc_habilitado"] = auth.HABILITADO
 
 
 def lote_con_eventos(codigo: str):
@@ -191,6 +213,35 @@ def tienda(request: Request):
     with conectar() as c:
         productos = c.execute("SELECT * FROM productos ORDER BY nombre, precio_mxn").fetchall()
     return plantillas.TemplateResponse(request, "tienda.html", {"productos": productos})
+
+
+def _lotes_internos():
+    with conectar() as c:
+        return c.execute(
+            "SELECT l.codigo, l.sitio, l.finca, l.fecha_cosecha, l.peso_kg, l.estado, "
+            "count(e.id) AS eventos, max(e.fecha) AS ultimo "
+            "FROM lotes l LEFT JOIN eventos e ON e.lote = l.codigo "
+            "GROUP BY l.codigo ORDER BY l.fecha_cosecha DESC"
+        ).fetchall()
+
+
+@app.get("/trazabilidad/interno", response_class=HTMLResponse)
+async def trazabilidad_interna(request: Request):
+    u = await auth.exigir_sesion(request, "trazabilidad")
+    if not isinstance(u, dict):
+        return u
+    if not auth.es_interno(u):
+        return plantillas.TemplateResponse(request, "prohibido.html", {"usuario": u}, status_code=403)
+    lotes = await run_in_threadpool(_lotes_internos)
+    return plantillas.TemplateResponse(request, "interno.html", {"usuario": u, "lotes": lotes})
+
+
+@app.get("/tienda/cuenta", response_class=HTMLResponse)
+async def cuenta(request: Request):
+    u = await auth.exigir_sesion(request, "tienda")
+    if not isinstance(u, dict):
+        return u
+    return plantillas.TemplateResponse(request, "cuenta.html", {"usuario": u})
 
 
 @app.get("/salud")

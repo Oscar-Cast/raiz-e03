@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titulo %}Mi cuenta · Tienda Litoral Café{% endblock %}
+{% block contenido %}
+<h1>Mi cuenta</h1>
+<table>
+  <tr><th>Nombre</th><td>{{ usuario.nombre }}</td></tr>
+  <tr><th>Usuario</th><td>{{ usuario.uid }}</td></tr>
+  <tr><th>Correo</th><td>{{ usuario.correo or "—" }}</td></tr>
+</table>
+<p><a href="/tienda">Volver a la tienda</a></p>
+{% endblock %}
