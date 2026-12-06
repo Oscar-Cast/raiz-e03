@@ -54,7 +54,8 @@
 
 - name: Correo Windows
   hosts: correo_windows
-  roles: []          # - correo_windows
+  roles:
+    - correo_windows
 
 # --- U7 · Nube (orquestador)
 - name: Base de datos de trazabilidad
