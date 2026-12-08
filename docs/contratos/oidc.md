@@ -15,7 +15,7 @@ vault** (`vault_oidc_<cliente>_secret`).
 | Scopes | `openid profile email` (el claim `groups` va siempre) |
 | Grupos | Claim **`groups`** (sin ruta) en `id_token`, `access_token` y `userinfo`: `ti`, `calidad-exportacion`, `planta-<sitio>` |
 | MFA | OTP obligatorio para el rol `admin` (miembros de `ti`) |
-| Bajas | Una cuenta dada de baja o una temporal vencida no inicia sesión (de inmediato) y sus sesiones del IdP se cierran en ≤ 2 min. La aplicación debe renovar el token cada pocos minutos para enterarse |
+| Bajas | Una cuenta dada de baja o una temporal vencida no inicia sesión (de inmediato) y sus sesiones del IdP se cierran en ≤ 2 min. **De punta a punta, en el portal: ≤ 7 min** (2 del temporizador + 5 de la revalidación del portal). Toda aplicación debe renovar el token cada 5 min o menos para cumplirlo, y no pedir `offline_access`: cerrar las sesiones de una baja no cubre las sesiones offline |
 
 ## Cómo llegar a `sso.litoralcafe.mx` en el laboratorio
 - **Nombre:** no está en DNS. Resolverlo a la IP de `hq-xal-idp01` (10.10.1.13 en `lan`, o su IP de
@@ -42,8 +42,9 @@ Cerrar sesión regresa a la raíz de la app (`<url>/`); PKCE `S256` obligatorio.
 | `monitoreo` | `https://hq-xal-mon01/oauth2/callback` | `https://hq-xal-mon01/` | `https://hq-xal-mon01` |
 
 El portal y la tienda los sirve la misma app en nube-app01; va por HTTP porque solo se publica por
-Tailscale (ADR 0002). Confirmado por el orquestador en el PR #42. `monitoreo` usa el nombre corto de
-MagicDNS; lo pidió Abdel en el #54.
+Tailscale (ADR 0002). Confirmado por el orquestador en el PR #42. `monitoreo` usa el nombre corto en
+`dev` (MagicDNS) y en `lan` (entrada en `hosts` del navegador), es decir, en todo lo que no sea `final`;
+lo pidió Abdel en el #54.
 
 **Pendientes:**
 - `webmail`: el correo Linux (#25) y el Windows (#36) no instalan correo web, así que no hay callback

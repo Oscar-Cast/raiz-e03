@@ -65,7 +65,8 @@ idp_clientes:
 
 # Origen de laboratorio por cliente: se le agregan el callback, el destino tras cerrar sesión y el
 # origen web. El portal y la tienda los sirve la misma app en nube-app01 (por HTTP: solo se publica
-# por Tailscale, ADR 0002). monitoreo: nombre corto de Tailscale (#54). webmail: no hay correo web todavía.
+# por Tailscale, ADR 0002). monitoreo: nombre corto, en dev y en lan
+# (todo lo que no sea final; #54). webmail: no hay correo web todavía.
 idp_origenes_laboratorio:
   portal-trazabilidad: http://nube-app01
   tienda: http://nube-app01

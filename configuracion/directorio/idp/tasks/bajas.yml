@@ -6,8 +6,11 @@
 
 # Cliente propio y con lo mínimo (usuarios del realm), para no dejar en el host el secreto de
 # raiz-ansible, que administra todo Keycloak. El secreto se genera aquí: no va en el repo ni en el vault.
+# Se escribe aparte y se renombra: si openssl falla, no queda un archivo vacío que `creates` dé por bueno.
 - name: Secreto del cliente de bajas (se genera una vez en el host)
-  ansible.builtin.shell: umask 077 && openssl rand -hex 32 > /etc/keycloak/bajas.secreto
+  ansible.builtin.shell: >-
+    umask 077 && openssl rand -hex 32 > /etc/keycloak/bajas.secreto.tmp
+    && mv /etc/keycloak/bajas.secreto.tmp /etc/keycloak/bajas.secreto
   args:
     creates: /etc/keycloak/bajas.secreto
 
@@ -62,11 +65,15 @@
   ansible.builtin.copy:
     src: bajas-keycloak.py
     dest: /usr/local/sbin/bajas-keycloak
+    owner: root
+    group: root
     mode: "0750"
 
 - name: Configuración del script (contiene secretos)
   ansible.builtin.copy:
     dest: /etc/keycloak/bajas.json
+    owner: root
+    group: root
     mode: "0600"
     content: "{{ idp_bajas_config | to_nice_json }}\n"
   vars:
