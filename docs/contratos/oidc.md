@@ -43,8 +43,8 @@ Cerrar sesión regresa a la raíz de la app (`<url>/`); PKCE `S256` obligatorio.
 
 El portal y la tienda los sirve la misma app en nube-app01; va por HTTP porque solo se publica por
 Tailscale (ADR 0002). Confirmado por el orquestador en el PR #42. `monitoreo` usa el nombre corto en
-`dev` (MagicDNS) y en `lan` (entrada en `hosts` del navegador), es decir, en todo lo que no sea `final`;
-lo pidió Abdel en el #54.
+`dev` (MagicDNS) y en `lan` (entrada en `hosts` del navegador); lo pidió Abdel en el #54.
+Los clientes aceptan estos orígenes en todos los entornos, también en `final`, donde simplemente no se usan.
 
 **Pendientes:**
 - `webmail`: el correo Linux (#25) y el Windows (#36) no instalan correo web, así que no hay callback
