@@ -68,9 +68,11 @@ ssh ansible@<host> true                                 # acepta la nueva (comp�
 En `dev`, borra antes la máquina vieja en la consola de Tailscale. Si no, la nueva se registra como
 `<host>-1` y el inventario no la encuentra.
 
-Solo en `dev`: si ben-cor-mail01 o ben-coa-mail01 se registran como equipo nuevo, cambia su IP de
-Tailscale. Actualiza `correo_linux_windows_ips` (rol `correo_linux`, la IP de ben-cor-mail01) y
-`correo_linux_ip_tailscale` (rol `correo_windows`, la IP de ben-coa-mail01) antes del paso 5.
+Solo en `dev`: los roles de correo resuelven al aplicar la IP de Tailscale del otro servidor
+(`correo_linux_windows_ips` y `correo_linux_ip_tailscale`, #65). Si ben-cor-mail01 o ben-coa-mail01
+se registran como equipo nuevo, basta con volver a aplicar `correo_linux` y `correo_windows`. Si la
+máquina vieja sigue en la consola, el nombre corto resuelve a su IP: el correo de Córdoba se rechaza
+aunque la corrida pase.
 
 ### 4. Nube
 
@@ -125,6 +127,13 @@ Incluye LDAP (bind con StartTLS de `cn=idp` desde idp01), IdP (`.well-known` del
 `issuer`) y correo (25 y 587 STARTTLS de ben-coa-mail01, 25 de ben-cor-mail01), todo de solo lectura.
 Cada verificación también corre sola: `ansible-playbook pruebas/verificaciones/<servicio>.yml`. El
 envío de punta a punta lo prueba `pruebas/monitoreo-alerta.yml` (abajo).
+
+La verificación de LDAP oculta su salida porque lleva la contraseña. Para ver el error, repite el
+bind a mano en idp01 (pide la contraseña de `cn=idp`, `vault_ldap_bind_idp_password`):
+```
+LDAPTLS_CACERT=/opt/keycloak/certs/ldap-ca.crt ldapwhoami -ZZ -x -W \
+  -H ldap://<ip de la ficha de ldap01> -D cn=idp,ou=servicios,dc=litoralcafe,dc=mx
+```
 
 Para entrar con el navegador, la máquina desde donde se prueba tiene que resolver
 `sso.litoralcafe.mx`. En `dev` no está en DNS: agrega a su archivo `hosts` la IP de Tailscale de
