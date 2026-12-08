@@ -1,0 +1,21 @@
+---
+# Al encender la VM con poca RAM, Tailscale no respondía a tiempo (eventos 7009 y 7000) y quedaba detenido:
+# la VM no aparecía en la tailnet. Los reinicios automáticos del servicio no cubren ese caso.
+# El tiempo de espera es de todos los servicios y Windows lo lee al arrancar: cuenta desde el siguiente reinicio.
+- name: Más tiempo para que arranquen los servicios
+  ansible.windows.win_regedit:
+    path: HKLM:\SYSTEM\CurrentControlSet\Control
+    name: ServicesPipeTimeout
+    data: "{{ correo_servicios_espera_ms }}"
+    type: dword
+
+- name: ¿Está instalado Tailscale? (solo se usa en dev)
+  ansible.windows.win_service_info:
+    name: Tailscale
+  register: correo_tailscale
+
+- name: Tailscale arranca después de los demás servicios
+  ansible.windows.win_service:
+    name: Tailscale
+    start_mode: delayed
+  when: correo_tailscale.exists

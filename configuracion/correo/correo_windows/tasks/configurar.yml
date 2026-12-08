@@ -54,6 +54,14 @@
     label: "{{ item.usuario }}"
   no_log: true
 
+- name: En dev, el nombre del correo Linux debe resolverse a su IP de Tailscale
+  ansible.builtin.assert:
+    that: entorno in ['lan', 'final'] or correo_linux_ip_tailscale is match('^100\\.[0-9.]+$')
+    fail_msg: >-
+      El controlador no resolvió ben-coa-mail01 a una IP de Tailscale ("{{ correo_linux_ip_tailscale }}");
+      se rechazaría el correo que entrega. Revisa MagicDNS o tailnet_sufijo.
+    quiet: true
+
 - name: Configuración de hMailServer (servidor, TLS, puertos, rangos, dominio, DKIM, buzones)
   ansible.windows.win_powershell:
     parameters:
@@ -65,7 +73,7 @@
       CertTls: "{{ correo_tls_cert }}"
       ClaveTls: "{{ correo_tls_clave }}"
       PuertosJson: "{{ correo_puertos | to_json }}"
-      RangosJson: "{{ correo_rangos | to_json }}"
+      RangosJson: "{{ correo_rangos | selectattr('desde') | list | to_json }}"
       UsarAd: "{{ correo_unir_a_ad }}"
       AdNetbios: "{{ correo_ad_netbios }}"
       Buzones: "{{ correo_buzones }}"

@@ -69,8 +69,15 @@ correo_rangos:
     autenticar_local_a_externo: true
     tls_para_autenticar: true
 
-# IP de Tailscale de ben-coa-mail01: en dev el correo de Córdoba llega por ahí (las LAN no se ven)
-correo_linux_ip_tailscale: 100.68.173.39
+# IP de Tailscale de ben-coa-mail01: en dev el correo de Córdoba llega por ahí (las LAN no se ven). Se
+# resuelve al aplicar, porque cambia si la VM se recrea (#31). En lan/final queda vacía y su rango no se crea.
+correo_linux_ip_tailscale: >-
+  {{ '' if entorno in ['lan', 'final'] else
+     lookup('ansible.builtin.pipe', 'getent ahostsv4 ' ~ (hostvars['ben-coa-mail01'].ansible_host | quote)
+            ~ " | awk '{print $1}' | sort -u") }}
+
+# Arranque de Tailscale: con poca RAM agotaba el tiempo de arranque de Windows y quedaba detenido
+correo_servicios_espera_ms: 180000
 
 # Unión al dominio de AD y buzones validados contra AD (una baja en AD corta el correo)
 correo_unir_a_ad: true
@@ -93,11 +100,12 @@ correo_listas: {}
 correo_alias: {}
 
 # Lo que se quita del servidor si existe (lo que pasó al correo Linux y el rango abierto anterior)
+# Un rango que esté también en correo_rangos no se quita: el de Tailscale solo desaparece en lan/final.
 correo_retirar:
   cuentas: [monitoreo]
   listas: [ti]
   alias: [dmarc, postmaster]
-  rangos: [Red interna RAIZ]
+  rangos: [Red interna RAIZ, Correo Linux por Tailscale]
 
 # Relay de salida (vacío = entrega directa). Contraseña en vault_correo_relay_password.
 correo_relay_servidor: ""
