@@ -118,16 +118,13 @@ canal privado. Las cuentas de `ti` configuran su OTP en el primer login (MFA obl
 ### 6. Verificaciones
 
 ```
-make verificar-servicios ENTORNO=<dev|final>   # debe terminar con "OK: monitoreo, NAS, hipervisor, AD y portal funcionan"
+make verificar-servicios ENTORNO=<dev|final>   # debe terminar con "OK: monitoreo, NAS, hipervisor, AD, LDAP, IdP, correo y portal funcionan"
 make carga SERVICIO=portal|nas|ad              # opcional: pruebas de carga (U2, docs/pruebas-carga/)
 ```
-`make verificar-servicios` **todavía no cubre correo, LDAP ni IdP** (`pruebas/verificar.yml` los
-dejó para cuando entraran a `main`). Mientras se agregan, revísalos a mano:
-- LDAP: la última tarea del rol `ldap` comprueba un bind con StartTLS; debe salir `ok`.
-- IdP: desde ctl01,
-  `curl -sk https://hq-xal-idp01/realms/litoralcafe/.well-known/openid-configuration` responde un JSON.
-- Correo: `pruebas/monitoreo-alerta.yml` (abajo) manda la alerta por `mail.litoralcafe.mx:587` y
-  debe llegar a `ti@`.
+Incluye LDAP (bind con StartTLS de `cn=idp` desde idp01), IdP (`.well-known` del realm y su
+`issuer`) y correo (25 y 587 STARTTLS de ben-coa-mail01, 25 de ben-cor-mail01), todo de solo lectura.
+Cada verificación también corre sola: `ansible-playbook pruebas/verificaciones/<servicio>.yml`. El
+envío de punta a punta lo prueba `pruebas/monitoreo-alerta.yml` (abajo).
 
 Para entrar con el navegador, la máquina desde donde se prueba tiene que resolver
 `sso.litoralcafe.mx`. En `dev` no está en DNS: agrega a su archivo `hosts` la IP de Tailscale de
