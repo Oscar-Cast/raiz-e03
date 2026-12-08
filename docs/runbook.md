@@ -34,7 +34,7 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
   (`pci-0000:00:10.0`, en `inventario/host_vars/ben-coa-nas01.yml`). **Si el NAS se recrea en
   VirtualBox**, primero hay que cambiar `nas_raid_discos` y `nas_raid_repuestos` en ese archivo
   (en VirtualBox las rutas son `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
-  El README de `configuracion/virtualizacion/` también da por hecho VMware para hv01 (`vmbr0` por
+  `configuracion/virtualizacion/proxmox/README.md` también da por hecho VMware para hv01 (`vmbr0` por
   NAT y sin virtualización anidada por Hyper-V/WSL2).
   ```
   .\aprovisionamiento\virtualbox\crear-vm-debian.ps1 -Nombre hq-xal-mon01 -PuertoSsh 2223 `
