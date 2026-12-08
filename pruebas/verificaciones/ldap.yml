@@ -1,0 +1,74 @@
+---
+# Verificación funcional del LDAP (U5, hq-xal-ldap01) desde su cliente real, hq-xal-idp01: la cuenta
+# de servicio cn=idp hace bind con StartTLS contra la misma URL y la misma CA que usa Keycloak, y lee
+# personas y grupos. Solo lectura. La usa pruebas/verificar.yml (U8).
+- name: "Verificación funcional: LDAP"
+  hosts: idp
+  gather_facts: false
+  vars:
+    ldap_url: "ldap://{{ hostvars[groups['ldap'] | first].ip_ficha }}"   # igual que idp_ldap_url
+    ldap_ca: /opt/keycloak/certs/ldap-ca.crt                           # la que copia el rol idp
+    ldap_bind_dn: "cn=idp,ou=servicios,{{ ldap_base_dn }}"
+  tasks:
+    - name: Verificar LDAP
+      block:
+        # Sin esto, si idp01 no responde el rescue no se ejecuta y el resumen diría OK.
+        - name: "Comprobar si idp01 responde"
+          ansible.builtin.ping:
+          ignore_unreachable: true
+          register: alcanzable
+
+        - name: "La VM idp01 responde por SSH"
+          ansible.builtin.assert:
+            that: not (alcanzable.unreachable | default(false))
+            fail_msg: "{{ inventory_hostname }} no responde: {{ alcanzable.msg | default('inalcanzable') }}"
+            quiet: true
+
+        # Sin contraseña, así su mensaje no queda oculto: si ldap01 está apagada se ve aquí.
+        - name: "El LDAP (389) de ldap01 acepta conexiones desde idp01"
+          ansible.builtin.wait_for:
+            host: "{{ hostvars[groups['ldap'] | first].ip_ficha }}"
+            port: 389
+            timeout: 10
+
+        - name: "La cuenta cn=idp hace bind con StartTLS (CA del LDAP) y el directorio responde quién es"
+          ansible.builtin.command:
+            argv: [ldapwhoami, -ZZ, -x, -o, nettimeout=10, -H, "{{ ldap_url }}", -D, "{{ ldap_bind_dn }}", -y, /dev/stdin]
+            stdin: "{{ vault_ldap_bind_idp_password }}"
+            stdin_add_newline: false
+          environment:
+            LDAPTLS_CACERT: "{{ ldap_ca }}"
+          register: quien
+          changed_when: false
+          failed_when: quien.rc != 0 or quien.stdout | trim | lower != ('dn:' ~ ldap_bind_dn) | lower
+          no_log: true
+
+        - name: "La cuenta cn=idp lee personas y grupos"
+          ansible.builtin.command:
+            argv: [ldapsearch, -ZZ, -LLL, -x, -o, nettimeout=10, -H, "{{ ldap_url }}", -D, "{{ ldap_bind_dn }}",
+                   -y, /dev/stdin, -b, "{{ ldap_base_dn }}", "(|(objectClass=inetOrgPerson)(objectClass=groupOfNames))", dn]
+            stdin: "{{ vault_ldap_bind_idp_password }}"
+            stdin_add_newline: false
+          environment:
+            LDAPTLS_CACERT: "{{ ldap_ca }}"
+          register: entradas
+          changed_when: false
+          failed_when: >-
+            entradas.rc != 0
+            or ',ou=personas,' not in entradas.stdout
+            or 'cn=ti,' not in entradas.stdout
+          no_log: true
+      rescue:
+        # no_log oculta la salida de las tareas que llevan la contraseña: para ver el error, repetir
+        # el ldapwhoami a mano en idp01 (docs/runbook.md, paso 6).
+        - name: Anotar la falla
+          ansible.builtin.set_fact:
+            verificacion_fallas: >-
+              {{ verificacion_fallas | default([]) + ['LDAP: ' ~ ansible_failed_task.name ~ ' → '
+                 ~ ('falló (salida oculta: lleva la contraseña)' if ansible_failed_result.censored is defined
+                    else ansible_failed_result.msg | default('falló'))] }}
+
+        - name: Detener aquí si la verificación se corre sola
+          ansible.builtin.fail:
+            msg: "{{ verificacion_fallas | last }}"
+          when: not (verificar_todo | default(false) | bool)
