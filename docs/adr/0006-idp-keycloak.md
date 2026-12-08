@@ -48,3 +48,8 @@ La VM `hq-xal-idp01` tiene 2 GB de RAM y 2 núcleos.
 - Riesgos: `dev-file` no es para producción (al reconstruir, el rol recrea la configuración; los OTP
   enrolados se recuperan del respaldo). Reactivar a alguien dado de baja es manual: quitarlo de la
   lista de bajas no lo rehabilita en Keycloak, a propósito.
+- `raiz-bajas` tiene más alcance del que usa: `manage-users` también permite crear usuarios, cambiar
+  contraseñas y asignar roles del realm (incluido `admin`). Es lo mínimo sin permisos finos; por eso su
+  secreto solo lo lee root en hq-xal-idp01. Más adelante, valorar los permisos finos de Keycloak 26.
+- Al dar de baja se cierran las sesiones normales, no las offline. Hoy ninguna aplicación pide
+  `offline_access`; si alguna lo necesita, antes hay que revocarlas también en `bajas-keycloak`.
