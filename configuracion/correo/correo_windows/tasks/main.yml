@@ -9,6 +9,9 @@
 - name: Windows Update sin instalar ni reiniciar por su cuenta
   ansible.builtin.include_tasks: actualizaciones.yml
 
+- name: Arranque de Tailscale
+  ansible.builtin.include_tasks: tailscale.yml
+
 - name: Unir al dominio de AD
   ansible.builtin.include_tasks: ad.yml
   when: correo_unir_a_ad

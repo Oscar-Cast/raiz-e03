@@ -37,6 +37,9 @@
         $Ansible.Changed = $true
       }
 
+- name: Arranque de Tailscale
+  ansible.builtin.include_tasks: tailscale.yml
+
 - name: Funciones de AD DS y DNS
   ansible.windows.win_feature:
     name: [AD-Domain-Services, DNS]

@@ -26,9 +26,12 @@ correo_linux_windows_destino: >-
   {{ hostvars[correo_linux_windows_host].ip_ficha if entorno in ['lan', 'final']
      else correo_linux_windows_host ~ '.' ~ correo_linux_dns_tailscale }}
 # Solo ese servidor puede entregar aquí como @litoralcafe.mx sin autenticarse (lo que envían las personas de Córdoba)
-correo_linux_windows_ips:
-  - "{{ hostvars[correo_linux_windows_host].ip_ficha }}"
-  - 100.105.70.19        # su IP de Tailscale (en dev llega por ahí)
+# En dev llega por Tailscale: su IP se resuelve al aplicar, porque cambia si la VM se recrea (#31).
+correo_linux_windows_ips: >-
+  {{ [hostvars[correo_linux_windows_host].ip_ficha]
+     + ([] if entorno in ['lan', 'final'] else
+        lookup('ansible.builtin.pipe', 'getent ahostsv4 ' ~ (hostvars[correo_linux_windows_host].ansible_host | quote)
+               ~ " | awk '{print $1}' | sort -u").split()) }}
 
 # Alias fijos (además de las listas: cada grupo del LDAP es una lista, p. ej. ti@)
 correo_linux_alias:
