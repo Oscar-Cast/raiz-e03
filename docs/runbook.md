@@ -18,25 +18,32 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
 
 ### 1. VMs locales (cada quien en su laptop, según `anfitrion` en `inventario/hosts.yml`)
 
-| Laptop | VMs |
-|---|---|
-| orquestador | hq-xal-ctl01, hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 |
-| abdel | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 |
-| fatima | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) |
+| Laptop | Hipervisor | VMs | Cómo se crean |
+|---|---|---|---|
+| orquestador | VirtualBox | hq-xal-ctl01, hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 | `crear-vm-debian.ps1` |
+| abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | A mano en VMware |
+| fatima | VirtualBox | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) | A mano |
 
-- **Debian 13:** `aprovisionamiento/virtualbox/crear-vm-debian.ps1` (instalación desatendida con la
-  plantilla preseed). Crea el adaptador 1 NAT, con SSH redirigido a `127.0.0.1:<PuertoSsh>`, y el
-  adaptador 2 Puente. Si ya existe una VM con ese nombre, se detiene sin tocarla.
+- **Debian 13 en VirtualBox:** `aprovisionamiento/virtualbox/crear-vm-debian.ps1` (instalación
+  desatendida con la plantilla preseed). Crea el adaptador 1 NAT, con SSH redirigido a
+  `127.0.0.1:<PuertoSsh>`, y el adaptador 2 Puente. Si ya existe una VM con ese nombre, se detiene
+  sin tocarla. **No se usa para las VMs de Abdel.**
+- **VMs de Abdel (VMware):** se crean a mano con los mismos dos adaptadores (1 NAT, 2 puente).
+  ben-coa-nas01 lleva además un controlador SCSI con 4 discos extra (3 del RAID 5 y 1 de repuesto).
+  El rol `nas_raid` los busca por `/dev/disk/by-path` del controlador SCSI de VMware
+  (`pci-0000:00:10.0`, en `inventario/host_vars/ben-coa-nas01.yml`). **Si el NAS se recrea en
+  VirtualBox**, primero hay que cambiar `nas_raid_discos` y `nas_raid_repuestos` en ese archivo
+  (en VirtualBox las rutas son `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
+  El README de `configuracion/virtualizacion/` también da por hecho VMware para hv01 (`vmbr0` por
+  NAT y sin virtualización anidada por Hyper-V/WSL2).
   ```
   .\aprovisionamiento\virtualbox\crear-vm-debian.ps1 -Nombre hq-xal-mon01 -PuertoSsh 2223 `
      -Usuario <usuario> -Contrasena '<SECRETO>' -UsuariosGitHub <tu-usuario-github> `
      -Iso <ruta>\debian-13.x-amd64-DVD-1.iso -Puente '<tarjeta de red>'
   ```
 - **Windows Server 2025** y **Proxmox (hv01):** se instalan a mano con los mismos dos adaptadores.
-- No cambies la red desde la interfaz de VirtualBox después de crearla: el adaptador 1 es NAT y el 2
-  es Puente.
-- Discos del NAS: ben-coa-nas01 necesita sus discos extra para el RAID (ver
-  `configuracion/almacenamiento/`).
+- No cambies la red desde la interfaz del hipervisor después de crear la VM: el adaptador 1 es NAT
+  y el 2 es Puente.
 
 ### 2. Preparar cada VM (dentro de la VM, como root / Administrador)
 
@@ -61,6 +68,10 @@ ssh ansible@<host> true                                 # acepta la nueva (comp�
 En `dev`, borra antes la máquina vieja en la consola de Tailscale. Si no, la nueva se registra como
 `<host>-1` y el inventario no la encuentra.
 
+Solo en `dev`: si ben-cor-mail01 o ben-coa-mail01 se registran como equipo nuevo, cambia su IP de
+Tailscale. Actualiza `correo_linux_windows_ips` (rol `correo_linux`, la IP de ben-cor-mail01) y
+`correo_linux_ip_tailscale` (rol `correo_windows`, la IP de ben-coa-mail01) antes del paso 5.
+
 ### 4. Nube
 
 ```
@@ -81,11 +92,28 @@ make aplicar ENTORNO=<dev|final>    # 2.ª corrida: todas con changed=0 (idempot
 - `site.yml` ya trae el orden correcto: base común → LDAP → AD → IdP → NAS → hipervisor → correo
   Linux → correo Windows → base de datos → portal → agente de monitoreo (todas las Linux) → monitoreo.
 - Algunas tareas leen datos de otra VM, así que **todas tienen que estar encendidas**:
+  - idp01 y ben-coa-mail01 copian la CA de ldap01;
+  - ben-cor-mail01 se une al dominio de ben-cor-dc01;
   - el portal (nube-app01) copia la CA de idp01;
   - el monitoreo (mon01) copia la CA de idp01 y la del correo de ben-coa-mail01.
 - Las claves que se generan en el host no se respaldan en el repo: la cookie del portal, la de
   mod_auth_openidc y el secreto de `raiz-bajas` en idp01. Una VM recreada genera claves nuevas;
   las sesiones abiertas se pierden, y eso es lo esperado.
+- El certificado del IdP es autofirmado y se genera de nuevo al recrear idp01. Por eso el portal y
+  el monitoreo, que confían en él, tienen que aplicarse después (en `make aplicar` ya pasa así).
+- Si cambian los nombres de mon01, borra `/etc/ssl/monitoreo/web.crt` para que el rol lo genere de
+  nuevo con los nombres nuevos (ADR 0010).
+
+### 5b. Contraseñas de las personas
+
+El rol `ldap` no pone contraseña a las personas. Con ldap01 recién creada nadie puede entrar a
+Prometheus ni al portal. En ldap01, como root, asígnala a cada cuenta que se vaya a usar en la
+demostración (al menos una de `ti`, p. ej. `rsolis`):
+```
+ldappasswd -Q -Y EXTERNAL -H ldapi:/// -S "uid=rsolis,ou=xalapa,ou=personas,dc=litoralcafe,dc=mx"
+```
+`-S` la pide dos veces sin que quede en el historial. Pásale la contraseña a esa persona por un
+canal privado. Las cuentas de `ti` configuran su OTP en el primer login (MFA obligatorio).
 
 ### 6. Verificaciones
 
@@ -93,9 +121,22 @@ make aplicar ENTORNO=<dev|final>    # 2.ª corrida: todas con changed=0 (idempot
 make verificar-servicios ENTORNO=<dev|final>   # debe terminar con "OK: monitoreo, NAS, hipervisor, AD y portal funcionan"
 make carga SERVICIO=portal|nas|ad              # opcional: pruebas de carga (U2, docs/pruebas-carga/)
 ```
+`make verificar-servicios` **todavía no cubre correo, LDAP ni IdP** (`pruebas/verificar.yml` los
+dejó para cuando entraran a `main`). Mientras se agregan, revísalos a mano:
+- LDAP: la última tarea del rol `ldap` comprueba un bind con StartTLS; debe salir `ok`.
+- IdP: desde ctl01,
+  `curl -sk https://hq-xal-idp01/realms/litoralcafe/.well-known/openid-configuration` responde un JSON.
+- Correo: `pruebas/monitoreo-alerta.yml` (abajo) manda la alerta por `mail.litoralcafe.mx:587` y
+  debe llegar a `ti@`.
+
+Para entrar con el navegador, la máquina desde donde se prueba tiene que resolver
+`sso.litoralcafe.mx`. En `dev` no está en DNS: agrega a su archivo `hosts` la IP de Tailscale de
+idp01 (la tabla completa está en el README del rol `monitoreo`, sección de `hosts`). Si no, el
+login termina en un error de nombre.
+
 Además, revisa a mano:
 - Prometheus en `https://hq-xal-mon01` (login con una cuenta de `ti` y su OTP): todos los objetivos
-  en `up`.
+  en `up`. Alertmanager solo se ve por túnel: `ssh -L 9093:127.0.0.1:9093 hq-xal-mon01`.
 - El portal en `http://nube-app01` (`/salud` 200, consulta pública de un lote).
 - `pruebas/monitoreo-alerta.yml`: al apagar una VM se dispara `HostCaido` y llega el correo a `ti@`.
 
@@ -105,10 +146,27 @@ Además, revisa a mano:
 - Nube: `make nube-destruir` y luego borrar `nube-app01` y `nube-db01` en la consola de Tailscale.
   Se pierden los datos de PostgreSQL: al arrancar con la base vacía, el portal vuelve a cargar los
   lotes de demostración (`contenedores/portal/app/main.py`).
-- VMs locales: apagar y eliminar desde VirtualBox, y quitar las máquinas en la consola de Tailscale.
-- Pausa sin destruir (para ahorrar crédito): `az vm deallocate -g RAIZ-E03-NUBE-RG -n <vm>`; para
-  volver, `az vm start`. Las VMs locales se apagan por ACPI. Al encender, primero ctl01, luego
-  ldap01, idp01 y mon01, y al final la nube.
+- VMs locales: apagar y eliminar desde su hipervisor, y quitar las máquinas en la consola de
+  Tailscale.
+- **Antes de borrar idp01:** los respaldos de Keycloak están en la misma VM
+  (`/var/backups/keycloak`). Para conservar los OTP, copia el último fuera de la VM, a un lugar
+  privado porque contiene secretos. Si no, las cuentas de `ti` vuelven a configurar su OTP.
+
+## Pausar y reanudar (sin destruir)
+
+| Qué | Apagar | Encender |
+|---|---|---|
+| Nube | `az vm deallocate -g RAIZ-E03-NUBE-RG -n <vm>` (ahorra crédito) | `az vm start -g RAIZ-E03-NUBE-RG -n <vm>` |
+| Debian en VirtualBox (orquestador) | ACPI: `VBoxManage controlvm <vm> acpipowerbutton` | `VBoxManage startvm <vm> --type headless` |
+| VMs de Abdel (VMware) | `vmrun stop <vm>.vmx soft` | `vmrun start <vm>.vmx gui` |
+| Windows (Fátima) | Ignoran el ACPI: dentro de la VM, `shutdown /s /t 0` | VirtualBox, normal |
+
+**Orden al apagar:** la nube y las de cada laptop en cualquier orden, salvo las Windows: primero
+ben-cor-mail01 y luego ben-cor-dc01. ctl01 al final.
+
+**Orden al encender:** ctl01; luego ldap01, idp01 y mon01; ben-cor-dc01 antes que ben-cor-mail01;
+las de Abdel en cualquier orden; al final la nube. Después, `make ping ENTORNO=<dev|final>` (las
+Windows tardan unos minutos; mon01 puede tardar ~3 min en aparecer en Tailscale).
 
 ## Incidentes frecuentes
 
@@ -122,4 +180,8 @@ Además, revisa a mano:
 | Keycloak responde `Invalid parameter: redirect_uri` | El callback no está registrado en el cliente (rol `idp`) | Revisa `docs/contratos/oidc.md` y aplica `idp` desde `main` |
 | Una tarea `copy` falla con `'ansible_managed' is undefined` | `ansible_managed` solo existe en `template` (ansible-core 2.19+) | Usa una plantilla o un comentario literal |
 | Prometheus ya no se ve en el 9090 | Desde el #55, solo escucha en 127.0.0.1 | Usa `https://hq-xal-mon01` o `ssh -L 9090:127.0.0.1:9090 hq-xal-mon01` |
+| Una Windows sigue `offline` en Tailscale después de encender | Con poca RAM, el servicio Tailscale agota su tiempo de arranque y queda detenido | Dentro de la VM: `Start-Service Tailscale` |
+| Una Windows se congela al reiniciar después de unirse al dominio | Reinicio de Windows en VirtualBox | `VBoxManage controlvm <vm> reset` y vuelve a correr el rol |
+| `Service Unavailable` (503) en `https://hq-xal-mon01` | Varias recargas sin terminar el login juntan 7 cookies `state` y mod_auth_openidc rechaza la siguiente (`monitoreo-error.log`) | Ventana privada, borrar las cookies de `hq-xal-mon01` o esperar 5 min |
+| El login se queda en un error de nombre con `sso.litoralcafe.mx` | En `dev` no está en DNS | Entrada en `hosts` de la máquina que prueba (paso 6) |
 | hv01 (Proxmox) se queda sin red después de preparar la VM | Se instaló `ifupdown`, que desinstala `ifupdown2` | `preparar-vm-debian.sh` ya lo evita; nunca instales `ifupdown` a mano en Proxmox |
