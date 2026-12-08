@@ -43,7 +43,14 @@ compra. Usa Authorization Code con PKCE S256 y el secreto de cada cliente (`vaul
   correcto (el SSO del IdP evita volver a escribir la contraseña).
 - La cookie solo lleva un identificador al azar, firmado con una clave que se genera una vez en el
   host (`/opt/portal/sesion.secreto`, 0600; no está en el repo). En `final` la cookie es solo HTTPS.
-  Los tokens viven en la tabla `sesiones` de PostgreSQL (tope de 8 h).
+  Los tokens viven en la tabla `sesiones` de PostgreSQL (tope de 8 h). Al renovar se guardan el
+  `id_token` y el `refresh_token` nuevos, así que al salir se manda un `id_token_hint` vigente.
+- **La tabla `sesiones` guarda `refresh_token` en claro.** Hoy solo la lee `portal`, el único
+  usuario de la base en nube-db01 y su dueño. Si se agrega otro usuario de PostgreSQL (reportes,
+  respaldo, etc.), no se le da acceso a esa tabla.
+- **Inactividad:** el realm cierra la sesión del IdP tras 30 min sin uso (SSO Session Idle de
+  Keycloak, valor por omisión: el rol `idp` no lo cambia). Quien deje la pestaña quieta más de 30 min tendrá que volver a entrar al pasar la
+  siguiente revalidación: es lo esperado, no un error.
 - **Bajas:** cada 5 min (`SESION_REVALIDAR_S`) el portal renueva el token con el IdP. Si la cuenta se
   dio de baja, venció o su sesión se cerró en el IdP, el IdP lo rechaza y la sesión del portal se
   borra. Si el IdP no responde, la sesión tampoco se extiende. Una baja en el LDAP pierde el acceso

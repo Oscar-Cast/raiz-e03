@@ -44,6 +44,8 @@ SESION_REVALIDAR_S = int(os.environ.get("SESION_REVALIDAR_S", "300"))
 GRUPOS_INTERNOS = {"ti", "calidad-exportacion"}
 PREFIJO_PLANTA = "planta-"
 
+# Guarda refresh_token en claro: solo el usuario `portal` (dueño de la base en nube-db01) debe poder
+# leer esta tabla. Si algún día se agrega otro usuario de PostgreSQL, no se le da acceso a `sesiones`.
 ESQUEMA_SESIONES = """
 CREATE TABLE IF NOT EXISTS sesiones (
     id            TEXT PRIMARY KEY,
@@ -128,12 +130,14 @@ def _leer(sid: str) -> dict | None:
         ).fetchone()
 
 
-def _renovada(sid: str, usuario: dict, refresh_token: str | None) -> None:
+def _renovada(sid: str, usuario: dict, id_token: str | None, refresh_token: str | None) -> None:
+    # El refresh puede traer id_token y refresh_token nuevos; si no los trae, se conservan los
+    # anteriores. Guardar el id_token nuevo evita mandar uno vencido como id_token_hint al salir.
     with _conectar() as c:
         c.execute(
-            "UPDATE sesiones SET usuario = %s, refresh_token = COALESCE(%s, refresh_token), "
-            "verificada = now() WHERE id = %s",
-            (Jsonb(usuario), refresh_token, sid),
+            "UPDATE sesiones SET usuario = %s, id_token = COALESCE(%s, id_token), "
+            "refresh_token = COALESCE(%s, refresh_token), verificada = now() WHERE id = %s",
+            (Jsonb(usuario), id_token or None, refresh_token, sid),
         )
 
 
@@ -192,7 +196,8 @@ async def _revalidar(fila: dict) -> dict | None:
         if u.status_code != 200:
             return None
     usuario = _usuario_de(u.json(), a.nombre)
-    await run_in_threadpool(_renovada, fila["id"], usuario, token.get("refresh_token"))
+    await run_in_threadpool(_renovada, fila["id"], usuario, token.get("id_token"),
+                            token.get("refresh_token"))
     return usuario
 
 
