@@ -87,6 +87,16 @@
 - name: Índice de los alias locales al instalar
   ansible.builtin.meta: flush_handlers
 
+- name: En dev, el nombre del correo Windows debe resolverse a su IP de Tailscale
+  ansible.builtin.assert:
+    that: >-
+      entorno in ['lan', 'final'] or
+      (correo_linux_windows_ips | length == 2 and correo_linux_windows_ips[1] is match('^100\\.'))
+    fail_msg: >-
+      El controlador no resolvió {{ correo_linux_windows_host }} a una IP de Tailscale
+      ({{ correo_linux_windows_ips }}); se rechazaría el correo de Córdoba. Revisa MagicDNS o tailnet_sufijo.
+    quiet: true
+
 - name: Servidores de correo que entregan aquí sin autenticarse (el correo Windows de Córdoba)
   ansible.builtin.copy:
     dest: /etc/postfix/servidores-correo.cidr
