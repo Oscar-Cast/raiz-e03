@@ -1,0 +1,44 @@
+---
+# Verificación funcional del IdP (U5, hq-xal-idp01) desde el nodo de control: el descubrimiento
+# OIDC del realm responde por el 443 (nginx → Keycloak) y anuncia el emisor público y el login con
+# PKCE S256 que esperan el portal y el monitoreo (docs/contratos/oidc.md). Solo lectura, sin
+# credenciales. La usa pruebas/verificar.yml (U8).
+- name: "Verificación funcional: IdP"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    idp_host: "{{ hostvars[groups['idp'] | first].ansible_host }}"
+    emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
+  tasks:
+    - name: Verificar IdP
+      block:
+        # El certificado es autofirmado y su nombre es sso.<dominio>, no el del host: no se valida
+        # aquí (lo validan el portal y el monitoreo con la CA que copian de idp01).
+        - name: "El descubrimiento OIDC del realm responde"
+          ansible.builtin.uri:
+            url: "https://{{ idp_host }}/realms/{{ idp_realm }}/.well-known/openid-configuration"
+            validate_certs: false
+            timeout: 15
+            return_content: true
+          register: descubrimiento
+
+        - name: "Anuncia el emisor público, el endpoint de login y PKCE S256"
+          ansible.builtin.assert:
+            that:
+              - descubrimiento.json.issuer == emisor
+              - descubrimiento.json.authorization_endpoint == emisor ~ '/protocol/openid-connect/auth'
+              - "'S256' in descubrimiento.json.code_challenge_methods_supported"
+            fail_msg: "issuer={{ descubrimiento.json.issuer | default('?') }}"
+            quiet: true
+      rescue:
+        - name: Anotar la falla
+          ansible.builtin.set_fact:
+            verificacion_fallas: >-
+              {{ verificacion_fallas | default([]) + ['IdP: ' ~ ansible_failed_task.name
+                 ~ ' → ' ~ (ansible_failed_result.msg | default('falló'))] }}
+
+        - name: Detener aquí si la verificación se corre sola
+          ansible.builtin.fail:
+            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+          when: not (verificar_todo | default(false) | bool)

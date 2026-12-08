@@ -20,7 +20,7 @@
           ignore_unreachable: true
           register: alcanzable
 
-        - name: "mon01 responde por SSH"
+        - name: "La VM mon01 responde por SSH"
           ansible.builtin.assert:
             that: not (alcanzable.unreachable | default(false))
             fail_msg: "{{ inventory_hostname }} no responde: {{ alcanzable.msg | default('inalcanzable') }}"

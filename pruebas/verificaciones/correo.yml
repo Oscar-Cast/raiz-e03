@@ -1,0 +1,52 @@
+---
+# Verificación funcional del correo (U3) desde el nodo de control: ben-coa-mail01 (Linux) saluda en
+# el 25 y en el 587 anuncia y negocia STARTTLS (por ahí salen las alertas del monitoreo, #53);
+# ben-cor-mail01 (Windows) saluda en el 25. Solo lectura: la sonda cierra con QUIT sin mandar nada.
+# El envío de punta a punta lo prueba pruebas/monitoreo-alerta.yml. La usa pruebas/verificar.yml (U8).
+- name: "Verificación funcional: correo"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    sondas:
+      - { nombre: "ben-coa-mail01:25", host: "{{ hostvars[groups['correo_linux'] | first].ansible_host }}", puerto: 25, tls: false }
+      - { nombre: "ben-coa-mail01:587 STARTTLS", host: "{{ hostvars[groups['correo_linux'] | first].ansible_host }}", puerto: 587, tls: true }
+      - { nombre: "ben-cor-mail01:25", host: "{{ hostvars[groups['correo_windows'] | first].ansible_host }}", puerto: 25, tls: false }
+  tasks:
+    - name: Verificar correo
+      block:
+        - name: "Los servidores de correo saludan (y el 587 negocia STARTTLS)"
+          ansible.builtin.command:
+            argv: "{{ [ansible_playbook_python, playbook_dir ~ '/smtp.py', item.host, '--puerto', item.puerto | string]
+                      + (['--starttls'] if item.tls else []) }}"
+          loop: "{{ sondas }}"
+          loop_control:
+            label: "{{ item.nombre }}"
+          register: smtp
+          changed_when: false
+          # Por Tailscale (DERP) a veces una conexión se pierde aunque el servidor esté bien
+          # (ben-cor-mail01 responde en ~0.6 s y una de cada tantas agota el tiempo): un reintento.
+          retries: 1
+          delay: 5
+          until: smtp.rc == 0
+          ignore_errors: true
+
+        # Se prueban los tres y luego se reportan juntos: así una sola corrida dice todo lo que falla.
+        - name: "Ningún servidor de correo falló"
+          ansible.builtin.assert:
+            that: smtp.results | selectattr('rc', 'ne', 0) | list | length == 0
+            fail_msg: >-
+              Fallaron: {% for r in smtp.results if r.rc != 0 %}{{ r.item.nombre }}: {{ (r.stdout | from_json).error
+              if r.stdout else r.stderr | default('falló') }}; {% endfor %}
+            quiet: true
+      rescue:
+        - name: Anotar la falla
+          ansible.builtin.set_fact:
+            verificacion_fallas: >-
+              {{ verificacion_fallas | default([]) + ['correo: ' ~ ansible_failed_task.name
+                 ~ ' → ' ~ (ansible_failed_result.msg | default('falló'))] }}
+
+        - name: Detener aquí si la verificación se corre sola
+          ansible.builtin.fail:
+            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+          when: not (verificar_todo | default(false) | bool)
