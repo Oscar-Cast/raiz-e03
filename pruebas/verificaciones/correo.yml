@@ -8,6 +8,7 @@
   connection: local
   gather_facts: false
   vars:
+    ehlo: "{{ groups['control'] | first }}.{{ dominio_interno }}"   # FQDN de ctl01 (ficha), no un nombre inventado
     sondas:
       - { nombre: "ben-coa-mail01:25", host: "{{ hostvars[groups['correo_linux'] | first].ansible_host }}", puerto: 25, tls: false }
       - { nombre: "ben-coa-mail01:587 STARTTLS", host: "{{ hostvars[groups['correo_linux'] | first].ansible_host }}", puerto: 587, tls: true }
@@ -17,7 +18,7 @@
       block:
         - name: "Los servidores de correo saludan (y el 587 negocia STARTTLS)"
           ansible.builtin.command:
-            argv: "{{ [ansible_playbook_python, playbook_dir ~ '/smtp.py', item.host, '--puerto', item.puerto | string]
+            argv: "{{ [ansible_playbook_python, playbook_dir ~ '/smtp.py', item.host, '--puerto', item.puerto | string, '--ehlo', ehlo]
                       + (['--starttls'] if item.tls else []) }}"
           loop: "{{ sondas }}"
           loop_control:
@@ -26,6 +27,7 @@
           changed_when: false
           # Por Tailscale (DERP) a veces una conexión se pierde aunque el servidor esté bien
           # (ben-cor-mail01 responde en ~0.6 s y una de cada tantas agota el tiempo): un reintento.
+          # En ansible-core 2.22, retries: 1 son 2 ejecuciones en total (comprobado contando corridas).
           retries: 1
           delay: 5
           until: smtp.rc == 0
