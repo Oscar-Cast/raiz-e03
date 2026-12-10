@@ -20,24 +20,30 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
 
 | Laptop | Hipervisor | VMs | Cómo se crean |
 |---|---|---|---|
-| orquestador | VirtualBox | hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 (hq-xal-ctl01 aparte, #72) | `crear-vms.ps1`: crea **y prepara** sin entrar a las VMs (#69) |
+| orquestador | VirtualBox | hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 (hq-xal-ctl01 aparte, #72) | `crear-vm.ps1 -Nombre <host>`: crea **y prepara** sin entrar a la VM (#69) |
 | abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | A mano en VMware |
 | fatima | VirtualBox | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) | A mano |
 
-- **Debian 13 en VirtualBox (orquestador):** un comando crea las VMs de `vms.psd1`, espera a que
-  respondan por SSH y las prepara (paso 2 incluido: usuario `ansible`, IP de la ficha y Tailscale):
+Las tres laptops siguen la **misma interfaz** (decisión en #80): `aprovisionamiento/<carpeta>/crear-vm.ps1
+-Nombre <host> [-Prueba -Perfil <host>]`, secretos solo en variables de entorno, código de salida 0 =
+VM preparada, y una línea por VM en `tiempos.csv` (`fecha,nombre,perfil,crear_s,instalar_s,preparar_s,total_s,estado`).
+
+- **Debian 13 en VirtualBox (orquestador):** un comando por VM la crea, espera a que responda por
+  SSH y la prepara (paso 2 incluido: usuario `ansible`, IP de la ficha y Tailscale):
   ```
-  powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\virtualbox\crear-vms.ps1          # todas
-  powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\virtualbox\crear-vms.ps1 -Solo hq-xal-mon01
+  $env:RAIZ_VM_CONTRASENA = '<SECRETO>'; $env:TS_AUTHKEY = '<SECRETO>'
+  powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\virtualbox\crear-vm.ps1 -Nombre hq-xal-mon01
   ```
-  - Pide sin mostrarlas la contraseña del usuario de la VM y la authkey de Tailscale (reutilizable,
-    `tag:raiz`, caducidad corta), o las toma de `RAIZ_VM_CONTRASENA` y `TS_AUTHKEY`. La authkey
-    viaja a la VM por la entrada estándar de ssh: no queda en la línea de comandos ni en disco.
-  - La IP de la ficha sale de `inventario/hosts.yml`; la ISO, de Descargas; la tarjeta puente, de
-    la que usa hq-xal-ctl01 (`-Iso` y `-Puente` para cambiarlas). `-Modo lan` no usa Tailscale.
-  - No toca una VM que ya existe; volver a ejecutarlo solo repite la preparación (sin daño).
+  - `TS_AUTHKEY`: reutilizable, `tag:raiz`, caducidad corta. Viaja a la VM por la entrada estándar
+    de ssh: no queda en la línea de comandos ni en disco. `-Modo lan` no la usa.
+  - Tamaño, puerto NAT y llaves en `maquinas.psd1`; la IP de la ficha, de `inventario/hosts.yml`;
+    la ISO, de Descargas; la tarjeta puente, la de hq-xal-ctl01 (`-Iso`/`-Puente` para cambiarlas).
+  - Si la VM ya existe, no la toca y falla. `-SoloPreparar` repite solo la preparación (sin daño).
   - Borra antes la máquina vieja en la consola de Tailscale: si la nueva queda como `<host>-1`, el
-    script avisa y falla.
+    script falla y lo dice.
+  - Prueba sin tocar nada del equipo: `-Nombre ben-hua-mon99 -Prueba -Perfil hq-xal-mon01` (sin IP
+    de la ficha ni Tailscale, SSH en `127.0.0.1:2299`); después `VBoxManage unregistervm ben-hua-mon99 --delete`.
+  - Tiempos en `%USERPROFILE%\VirtualBox VMs\tiempos.csv` (sirven para el RTO).
   - Por dentro usa `crear-vm-debian.ps1` (instalación desatendida con la plantilla preseed; adaptador
     1 NAT con SSH en `127.0.0.1:<PuertoSsh>`, adaptador 2 Puente). **No se usa para las VMs de Abdel.**
 - **VMs de Abdel (VMware):** se crean a mano con los mismos dos adaptadores (1 NAT, 2 puente).
@@ -54,7 +60,7 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
 
 ### 2. Preparar cada VM (dentro de la VM, como root / Administrador)
 
-- Debian en VirtualBox: ya lo hizo `crear-vms.ps1` (paso 1). Para las demás Debian:
+- Debian en VirtualBox: ya lo hizo `crear-vm.ps1` (paso 1). Para las demás Debian:
   `scripts/preparar-vm-debian.sh <host> <usuarios-github...>`
   - **Siempre** `IP_FICHA=<ip de la ficha>`, también en `dev`: los roles la usan en todos los
     entornos (el rol `ldap` verifica binds en `ldap://<ip_ficha>`). Sin ella, `make aplicar` falla (#69).

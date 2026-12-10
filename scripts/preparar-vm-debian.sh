@@ -20,7 +20,8 @@
 # IP_FICHA también hace falta en modo Tailscale: los roles la usan en todos los entornos (p. ej. el
 # rol ldap verifica binds en ldap://<ip_ficha>). Sin ella, make aplicar falla (#69).
 # Se puede ejecutar otra vez sin daño: si la VM ya está en la tailnet, no pide la llave.
-# La usa aprovisionamiento/virtualbox/crear-vms.ps1 para preparar las VMs sin entrar a ellas.
+# MODO=prueba: ni IP de la ficha ni Tailscale (VMs de prueba con nombre fuera del inventario).
+# La usa aprovisionamiento/virtualbox/crear-vm.ps1 para preparar las VMs sin entrar a ellas.
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root (su -)"; exit 1; fi
@@ -34,10 +35,11 @@ if ! [[ "$NOMBRE" =~ ^(hq-xal|ben-coa|ben-hua|ben-cor|nube)-(srv|hv|mon|mail|nas
   echo "El nombre '$NOMBRE' no sigue la convención <sitio>-<funcion><nn> de la ficha"; exit 1
 fi
 MODO="${MODO:-tailscale}"
-# TS_AUTHKEY=- : la llave llega por la entrada estándar (así no queda en la línea de comandos ni en
-# un archivo). Se toma la primera línea que empiece con "tskey-"; las demás (p. ej. la contraseña
-# que consume sudo -S) se ignoran.
-if [[ "${TS_AUTHKEY:-}" == - ]]; then
+case "$MODO" in lan|tailscale|dev|prueba) ;; *) echo "MODO debe ser lan, tailscale/dev o prueba"; exit 1;; esac
+# TS_AUTHKEY_STDIN=1 : la llave llega por la entrada estándar (así no queda en la línea de comandos
+# ni en un archivo). Se toma la primera línea que empiece con "tskey-"; las demás (p. ej. la
+# contraseña que consume sudo -S) se ignoran.
+if [[ "${TS_AUTHKEY_STDIN:-}" == 1 ]]; then
   TS_AUTHKEY=""
   while IFS= read -r linea; do
     linea="${linea%$'\r'}"
@@ -45,7 +47,11 @@ if [[ "${TS_AUTHKEY:-}" == - ]]; then
   done
   [[ -n "$TS_AUTHKEY" ]] || unset TS_AUTHKEY
 fi
-if [[ "$MODO" == lan ]]; then
+if [[ "$MODO" == prueba ]]; then
+  # Modo prueba (nombre fuera del inventario): sin IP de la ficha ni Tailscale, para no chocar
+  # con la VM real del equipo (contrato común en #80).
+  unset IP_FICHA TS_AUTHKEY
+elif [[ "$MODO" == lan ]]; then
   : "${IP_FICHA:?Define IP_FICHA con la IP de la ficha para este host (ver inventario/hosts.yml)}"
 else
   [[ -n "${IP_FICHA:-}" ]] || echo "AVISO: sin IP_FICHA la VM no tendrá su IP de la ficha y make aplicar puede fallar (#69)"
@@ -124,7 +130,7 @@ EOF2
   echo "    $NOMBRE responde en $IP_FICHA ($IFACE)."
 fi
 
-if [[ "$MODO" != lan ]]; then
+if [[ "$MODO" == tailscale || "$MODO" == dev ]]; then
   echo "==> Tailscale"
   command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
   if tailscale status >/dev/null 2>&1; then
