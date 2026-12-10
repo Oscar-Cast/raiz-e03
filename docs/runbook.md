@@ -74,15 +74,31 @@ se registran como equipo nuevo, basta con volver a aplicar `correo_linux` y `cor
 máquina vieja sigue en la consola, el nombre corto resuelve a su IP: el correo de Córdoba se rechaza
 aunque la corrida pase.
 
+### 4 a 6 en un comando: `make crear` (#72)
+
+Con las VMs locales ya creadas (pasos 1 y 2), en ctl01:
+```
+read -rs TS_AUTHKEY; export TS_AUTHKEY          # reutilizable, tag:raiz, caducidad corta
+make crear ENTORNO=dev CREADOS="<VMs locales recreadas>"
+```
+Fases, cada una medida en `~/raiz-crear/tiempos.csv` y con su registro en `~/raiz-crear/`:
+`nube` (terraform sin preguntas) → `tailnet` (nube con authkey; su llave SSH se lee por la API de
+Azure y va directo a `known_hosts`) → `esperar` (las 12 responden; `configuracion/esperar.yml`) →
+`aplicar` → `idempotencia` (segunda corrida: falla si algún host tiene `changed>0`) → `verificar`.
+Se detiene en la primera fase que falle y dice cómo retomar (`DESDE=<fase>`). `CREADOS` borra la
+huella vieja de esas VMs; la nueva se acepta la primera vez (`StrictHostKeyChecking=accept-new`:
+nunca acepta una huella distinta de la guardada). Los pasos 4 a 6 de abajo son lo mismo, a mano.
+
 ### 4. Nube
 
 ```
 make nube-plan            # revisa qué se va a crear
 make nube-aplicar         # VNet, nube-app01 y nube-db01 con sus etiquetas (proyecto, equipo, sitio, responsable, expira)
-make nube-tailscale       # imprime un enlace de login por VM: apruébalo en el navegador
+make nube-tailscale       # con TS_AUTHKEY entra sola; sin ella imprime un enlace por VM para aprobarlo
 ```
-`nube-tailscale` no usa authkey: corre `tailscale up` dentro de cada VM con `az vm run-command`, y
-alguien aprueba cada máquina en la consola.
+`nube-tailscale` corre `tailscale up` dentro de cada VM con `az vm run-command` (sin SSH a internet).
+Con `TS_AUTHKEY`, además escribe en `known_hosts` la llave SSH de cada VM leída por la API de Azure
+y falla si la VM entra como `<host>-1`.
 
 ### 5. Configuración
 
@@ -149,7 +165,10 @@ Además, revisa a mano:
 ## Destruir
 
 **Explícalo al equipo y espera la confirmación antes de ejecutar cualquiera de estos comandos.**
-- Nube: `make nube-destruir` y luego borrar `nube-app01` y `nube-db01` en la consola de Tailscale.
+- Nube: `make destruir` (Terraform pide confirmación; `CONFIRMAR=si` la omite). Con `TS_API_KEY`
+  (`tskey-api-…`, caducidad corta) también quita `nube-app01` y `nube-db01` de la tailnet
+  (`scripts/tailscale-borrar.sh`: solo nombres exactos con `tag:raiz`); si no, bórralos en la consola.
+  Deja la evidencia (condición de aprobación 3) en `~/raiz-crear/<fecha>-destruir.log`.
   Se pierden los datos de PostgreSQL: al arrancar con la base vacía, el portal vuelve a cargar los
   lotes de demostración (`contenedores/portal/app/main.py`).
 - VMs locales: apagar y eliminar desde su hipervisor, y quitar las máquinas en la consola de
