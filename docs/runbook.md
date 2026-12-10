@@ -20,14 +20,26 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
 
 | Laptop | Hipervisor | VMs | Cómo se crean |
 |---|---|---|---|
-| orquestador | VirtualBox | hq-xal-ctl01, hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 | `crear-vm-debian.ps1` |
+| orquestador | VirtualBox | hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 (hq-xal-ctl01 aparte, #72) | `crear-vms.ps1`: crea **y prepara** sin entrar a las VMs (#69) |
 | abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | A mano en VMware |
 | fatima | VirtualBox | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) | A mano |
 
-- **Debian 13 en VirtualBox:** `aprovisionamiento/virtualbox/crear-vm-debian.ps1` (instalación
-  desatendida con la plantilla preseed). Crea el adaptador 1 NAT, con SSH redirigido a
-  `127.0.0.1:<PuertoSsh>`, y el adaptador 2 Puente. Si ya existe una VM con ese nombre, se detiene
-  sin tocarla. **No se usa para las VMs de Abdel.**
+- **Debian 13 en VirtualBox (orquestador):** un comando crea las VMs de `vms.psd1`, espera a que
+  respondan por SSH y las prepara (paso 2 incluido: usuario `ansible`, IP de la ficha y Tailscale):
+  ```
+  powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\virtualbox\crear-vms.ps1          # todas
+  powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\virtualbox\crear-vms.ps1 -Solo hq-xal-mon01
+  ```
+  - Pide sin mostrarlas la contraseña del usuario de la VM y la authkey de Tailscale (reutilizable,
+    `tag:raiz`, caducidad corta), o las toma de `RAIZ_VM_CONTRASENA` y `TS_AUTHKEY`. La authkey
+    viaja a la VM por la entrada estándar de ssh: no queda en la línea de comandos ni en disco.
+  - La IP de la ficha sale de `inventario/hosts.yml`; la ISO, de Descargas; la tarjeta puente, de
+    la que usa hq-xal-ctl01 (`-Iso` y `-Puente` para cambiarlas). `-Modo lan` no usa Tailscale.
+  - No toca una VM que ya existe; volver a ejecutarlo solo repite la preparación (sin daño).
+  - Borra antes la máquina vieja en la consola de Tailscale: si la nueva queda como `<host>-1`, el
+    script avisa y falla.
+  - Por dentro usa `crear-vm-debian.ps1` (instalación desatendida con la plantilla preseed; adaptador
+    1 NAT con SSH en `127.0.0.1:<PuertoSsh>`, adaptador 2 Puente). **No se usa para las VMs de Abdel.**
 - **VMs de Abdel (VMware):** se crean a mano con los mismos dos adaptadores (1 NAT, 2 puente).
   ben-coa-nas01 lleva además un controlador SCSI con 4 discos extra (3 del RAID 5 y 1 de repuesto).
   El rol `nas_raid` los busca por `/dev/disk/by-path` del controlador SCSI de VMware
@@ -36,20 +48,19 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
   (en VirtualBox las rutas son `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
   `configuracion/virtualizacion/proxmox/README.md` también da por hecho VMware para hv01 (`vmbr0` por
   NAT y sin virtualización anidada por Hyper-V/WSL2).
-  ```
-  .\aprovisionamiento\virtualbox\crear-vm-debian.ps1 -Nombre hq-xal-mon01 -PuertoSsh 2223 `
-     -Usuario <usuario> -Contrasena '<SECRETO>' -UsuariosGitHub <tu-usuario-github> `
-     -Iso <ruta>\debian-13.x-amd64-DVD-1.iso -Puente '<tarjeta de red>'
-  ```
 - **Windows Server 2025** y **Proxmox (hv01):** se instalan a mano con los mismos dos adaptadores.
 - No cambies la red desde la interfaz del hipervisor después de crear la VM: el adaptador 1 es NAT
   y el 2 es Puente.
 
 ### 2. Preparar cada VM (dentro de la VM, como root / Administrador)
 
-- Debian: `scripts/preparar-vm-debian.sh <host> <usuarios-github...>`
-  - `lan`: `MODO=lan IP_FICHA=<ip de la ficha> bash preparar-vm-debian.sh ...`
-  - `dev`: `export TS_AUTHKEY='<SECRETO>'` antes de ejecutarlo; la VM entra a la tailnet con `tag:raiz`.
+- Debian en VirtualBox: ya lo hizo `crear-vms.ps1` (paso 1). Para las demás Debian:
+  `scripts/preparar-vm-debian.sh <host> <usuarios-github...>`
+  - **Siempre** `IP_FICHA=<ip de la ficha>`, también en `dev`: los roles la usan en todos los
+    entornos (el rol `ldap` verifica binds en `ldap://<ip_ficha>`). Sin ella, `make aplicar` falla (#69).
+  - `lan`: `MODO=lan IP_FICHA=<ip> bash preparar-vm-debian.sh ...`
+  - `dev`: `export TS_AUTHKEY='<SECRETO>'` y `IP_FICHA=<ip> bash preparar-vm-debian.sh ...`; la VM
+    entra a la tailnet con `tag:raiz`. Si ya está en la tailnet, no pide la llave.
   - Usa `su -` (con guion): sin el guion, el PATH no trae `/usr/sbin`.
 - Windows: `.\preparar-vm-windows.ps1 -Nombre <host> -UsuariosGitHub <a>,<b> [-IpFicha <ip>]`.
   Para `dev`, instala Tailscale y corre `tailscale up --authkey=<SECRETO> --hostname=<host> --advertise-tags=tag:raiz`.
