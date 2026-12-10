@@ -43,6 +43,29 @@
           changed_when: false
           failed_when: recurso.rc != 0 or nas_montaje not in recurso.stdout
 
+        # La cuenta de prueba (rol nas_raid, nas_usuarios_smb) entra a su planta y no a otra.
+        # Sin no_log en el assert: el shell solo imprime "propio=<rc> ajeno=<rc>", nunca la clave.
+        - name: "Iniciar sesión por SMB con la cuenta de prueba"
+          ansible.builtin.shell: |
+            set -u
+            f=$(mktemp); trap 'rm -f "$f"' EXIT
+            printf 'username=nas-prueba\npassword=%s\n' "$NAS_CLAVE" > "$f"
+            smbclient --authentication-file="$f" //localhost/coatepec -c ls >/dev/null 2>&1; propio=$?
+            smbclient --authentication-file="$f" //localhost/huatusco -c ls >/dev/null 2>&1; ajeno=$?
+            echo "propio=$propio ajeno=$ajeno"
+          environment:
+            NAS_CLAVE: "{{ vault_nas_prueba_password }}"
+          register: smb_sesion
+          changed_when: false
+          failed_when: false
+          no_log: true
+
+        - name: "La cuenta de prueba entra a coatepec y no a huatusco"
+          ansible.builtin.assert:
+            that: smb_sesion.stdout == 'propio=0 ajeno=1'
+            fail_msg: "smbclient: {{ smb_sesion.stdout | default('sin salida') }} (se esperaba propio=0 ajeno=1)"
+            quiet: true
+
         - name: "Leer el estado de Samba y de los timers de respaldo"
           ansible.builtin.systemd_service:
             name: "{{ item }}"

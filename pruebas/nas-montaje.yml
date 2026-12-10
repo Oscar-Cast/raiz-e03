@@ -1,0 +1,149 @@
+---
+# U4: el NAS (ben-coa-nas01) se monta desde un cliente Linux con la cuenta de prueba nas-prueba
+# (rol nas_raid, nas_usuarios_smb; contraseña en vault_nas_prueba_password).
+#
+#   ansible-playbook pruebas/nas-montaje.yml -e entorno=dev --vault-password-file .vault_pass
+#   (otro cliente: -e nas_cliente_linux=<host>)
+#
+# 1. En el cliente: monta //<NAS>/coatepec por SMB 3 cifrado, escribe un archivo y lo vuelve a leer.
+# 2. En el NAS: el archivo está en el arreglo con el grupo de la planta (setgid del recurso).
+# 3. En el cliente: montar //<NAS>/huatusco con la misma cuenta se niega (no es de esa planta).
+# Deja todo como estaba: desmonta, borra el archivo y las credenciales, y quita cifs-utils si no
+# estaba instalado. Desde Windows el montaje se demuestra con `net use` (ver README del rol).
+- name: "Montaje del NAS desde Linux: escribir y leer"
+  hosts: "{{ nas_cliente_linux | default('ben-coa-srv01') }}"
+  become: true
+  gather_facts: false
+  vars: &comunes
+    nas_host: ben-coa-nas01
+    nas_destino: "{{ hostvars[nas_host].ip_ficha if entorno in ['lan', 'final'] else nas_host ~ tailnet_sufijo }}"
+    nas_usuario: nas-prueba
+    nas_recurso: coatepec
+    nas_recurso_ajeno: huatusco
+    nas_punto: /mnt/raiz-nas-prueba
+    nas_credenciales: /root/.raiz-nas-prueba.cred
+    nas_archivo: "prueba-montaje-{{ nas_cliente_linux | default('ben-coa-srv01') }}.txt"
+  tasks:
+    - name: Marca única para este archivo
+      ansible.builtin.set_fact:
+        nas_marca: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=32) }}"
+
+    - name: Montar, escribir, leer y comprobar el recurso de otra planta
+      block:
+        - name: ¿cifs-utils ya estaba instalado?
+          ansible.builtin.command: dpkg-query -W -f=${Status} cifs-utils
+          register: cifs_antes
+          changed_when: false
+          failed_when: false
+
+        - name: Cliente SMB del kernel (cifs-utils)
+          ansible.builtin.apt:
+            name: cifs-utils
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+
+        - name: Credenciales de la cuenta de prueba (solo root)
+          ansible.builtin.copy:
+            content: "username={{ nas_usuario }}\npassword={{ vault_nas_prueba_password }}\n"
+            dest: "{{ nas_credenciales }}"
+            owner: root
+            group: root
+            mode: "0600"
+          no_log: true
+
+        - name: Punto de montaje temporal
+          ansible.builtin.file:
+            path: "{{ nas_punto }}"
+            state: directory
+            mode: "0755"
+
+        # command y no ansible.posix.mount: el montaje es temporal (no debe tocar /etc/fstab)
+        - name: Montar por SMB 3.1.1 cifrado el recurso de su planta  # noqa: command-instead-of-module
+          ansible.builtin.command: >-
+            mount -t cifs //{{ nas_destino }}/{{ nas_recurso }} {{ nas_punto }}
+            -o credentials={{ nas_credenciales }},vers=3.1.1,seal,noperm
+          changed_when: true
+
+        - name: Escribir un archivo en el NAS
+          ansible.builtin.copy:
+            content: "{{ nas_marca }}\n"
+            dest: "{{ nas_punto }}/{{ nas_archivo }}"
+            mode: "0660"
+
+        - name: Leerlo de vuelta
+          ansible.builtin.slurp:
+            src: "{{ nas_punto }}/{{ nas_archivo }}"
+          register: nas_leido
+
+        - name: Lo leído es lo escrito
+          ansible.builtin.assert:
+            that: (nas_leido.content | b64decode | trim) == nas_marca
+            fail_msg: El archivo leído del NAS no coincide con el escrito
+            quiet: true
+
+        - name: Desmontar
+          ansible.builtin.command: umount {{ nas_punto }}
+          changed_when: true
+
+        # command: se espera que falle, y el módulo mount dejaría la entrada en /etc/fstab
+        - name: Con la misma cuenta, el recurso de otra planta debe negarse  # noqa: command-instead-of-module
+          ansible.builtin.command: >-
+            mount -t cifs //{{ nas_destino }}/{{ nas_recurso_ajeno }} {{ nas_punto }}
+            -o credentials={{ nas_credenciales }},vers=3.1.1,seal,noperm
+          register: nas_ajeno
+          changed_when: false
+          failed_when: nas_ajeno.rc == 0
+
+      always:
+        - name: Desmontar si quedó montado
+          ansible.builtin.command: umount {{ nas_punto }}
+          register: nas_umount
+          changed_when: nas_umount.rc == 0
+          failed_when: false
+
+        - name: Borrar credenciales y punto de montaje
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "{{ nas_credenciales }}"
+            - "{{ nas_punto }}"
+
+        - name: Quitar cifs-utils si la prueba lo instaló
+          ansible.builtin.apt:
+            name: cifs-utils
+            state: absent
+          when: "'install ok installed' not in (cifs_antes.stdout | default(''))"
+
+- name: "Montaje del NAS desde Linux: el archivo quedó en el arreglo"
+  hosts: ben-coa-nas01
+  become: true
+  gather_facts: false
+  vars: *comunes
+  tasks:
+    - name: Datos del archivo en el NAS
+      ansible.builtin.stat:
+        path: /srv/nas/compartidos/{{ nas_recurso }}/{{ nas_archivo }}
+      register: nas_en_arreglo
+
+    - name: Existe y pertenece al grupo de la planta
+      ansible.builtin.assert:
+        that:
+          - nas_en_arreglo.stat.exists
+          - nas_en_arreglo.stat.gr_name == 'planta-' ~ nas_recurso
+          - nas_en_arreglo.stat.pw_name == nas_usuario
+        fail_msg: "En el NAS: {{ nas_en_arreglo.stat | default({}) }}"
+        quiet: true
+
+    - name: Borrar el archivo de prueba
+      ansible.builtin.file:
+        path: /srv/nas/compartidos/{{ nas_recurso }}/{{ nas_archivo }}
+        state: absent
+
+    - name: Resultado
+      ansible.builtin.debug:
+        msg: >-
+          OK: {{ nas_cliente_linux | default('ben-coa-srv01') }} montó //{{ nas_destino }}/{{ nas_recurso }}
+          como {{ nas_usuario }} (SMB 3.1.1 cifrado), escribió y leyó; el archivo quedó en el RAID con
+          grupo planta-{{ nas_recurso }}; //{{ nas_destino }}/{{ nas_recurso_ajeno }} se negó.

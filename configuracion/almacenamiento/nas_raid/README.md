@@ -6,7 +6,7 @@ respaldo**: el RAID aguanta la falla de un disco; las versiones de rsnapshot per
 lo que alguien borró. Decisión completa en [ADR 0004](../../../docs/adr/0004-nas-raid5-respaldos.md).
 
 ## Qué hace
-1. Instala `mdadm`, `samba`, `rsnapshot`, `rsync` y `acl`.
+1. Instala `mdadm`, `samba`, `smbclient`, `rsnapshot`, `rsync` y `acl`.
 2. **RAID 5** con mdadm: 3 discos activos + 1 repuesto en caliente (4 discos de 2 GB → 4 GB útiles).
    Antes de crearlo comprueba que los discos estén vacíos y **se detiene si alguno tiene datos**.
    Registra el arreglo en `mdadm.conf` (por UUID) y actualiza el initramfs.
@@ -16,9 +16,13 @@ lo que alguien borró. Decisión completa en [ADR 0004](../../../docs/adr/0004-n
    - escribe solo el grupo de la planta (`planta-<sitio>`) y `ti`;
    - `calidad-exportacion` lee las tres (ficha, sección 4), con ACL que heredan los archivos nuevos;
    - SMB3 como mínimo, sin invitados.
-5. Respaldos versionados con **rsnapshot** en `/srv/nas/respaldos/`: 7 diarios, 4 semanales y
+5. **Cuentas de Samba locales** (`nas_usuarios_smb`): usuario del sistema sin shell ni inicio de
+   sesión, en los grupos de sus recursos, con contraseña de Samba del vault. La compara iniciando
+   sesión con `smbclient` y solo la cambia si no coincide (idempotente; un cambio en el vault se
+   aplica en la siguiente corrida). Hoy: `nas-prueba` en `planta-coatepec`.
+6. Respaldos versionados con **rsnapshot** en `/srv/nas/respaldos/`: 7 diarios, 4 semanales y
    6 mensuales, con temporizadores de systemd.
-6. **Prueba de restauración automática** cada domingo (`nas-prueba-restauracion`): crea un archivo
+7. **Prueba de restauración automática** cada domingo (`nas-prueba-restauracion`): crea un archivo
    testigo en el recurso de Huatusco, lo respalda, lo borra, lo restaura y compara el SHA-256.
    Bitácora en `/var/log/nas-prueba-restauracion.log`.
 
@@ -32,12 +36,21 @@ lo que alguien borró. Decisión completa en [ADR 0004](../../../docs/adr/0004-n
 | `nas_grupo_lectura` / `nas_grupo_admin` | `calidad-exportacion` / `ti` |
 | `nas_respaldo_retencion` | diario 7 · semanal 4 · mensual 6 |
 | `nas_prueba_recurso` | `huatusco` |
+| `nas_usuarios_smb` | `nas-prueba` (grupo `planta-coatepec`, clave `vault_nas_prueba_password`) |
 
 En otro hipervisor los nombres `by-path` cambian: revisa `ls -l /dev/disk/by-path/` y ajusta
 `nas_raid_discos` y `nas_raid_repuestos`.
 
 ## Secretos
-Ninguno. Las cuentas de usuario para SMB llegarán del directorio (ver "Pendiente").
+`vault_nas_prueba_password`: contraseña de Samba de `nas-prueba`. Nunca se imprime: las tareas que
+la usan llevan `no_log` y la pasan por variable de entorno, no en la línea de comandos.
+
+## Cuentas: locales y no del directorio
+Las cuentas de Samba son locales del NAS. Autenticar contra LDAP o AD (`ldapsam` o unir el NAS al
+dominio con winbind) obligaría al NAS a depender de hq-xal-ldap01 o de ben-cor-dc01, que están en
+otros sitios y en otras laptops. Una falla de esos equipos, o del enlace, dejaría a Coatepec sin
+archivos. Los grupos ya se llaman como en el directorio (ficha 6.5), así que migrar después solo
+cambia de dónde salen los usuarios, no los permisos.
 
 ## Probar
 ```
@@ -45,7 +58,15 @@ make lint
 make probar LIMITE=ben-coa-nas01           # dos veces; la segunda con changed=0
 ansible-playbook pruebas/nas-restauracion.yml   # respalda, borra, restaura y compara SHA-256
 ansible-playbook pruebas/nas-falla-disco.yml    # falla un disco, reconstruye y lo reincorpora
+ansible-playbook pruebas/nas-montaje.yml        # cliente Linux (ben-coa-srv01) monta, escribe y lee
 ```
+Cliente Windows (laptop del equipo o VM Windows), con la clave en `$env:NAS_CLAVE` o pedida sin eco:
+```
+.\pruebas\nas-montaje-windows.ps1                       # con MagicDNS
+.\pruebas\nas-montaje-windows.ps1 -Servidor <ip>        # VM Windows sin DNS de Tailscale
+```
+Las dos pruebas montan `coatepec` como `nas-prueba`, escriben y leen un archivo, comprueban que
+`huatusco` se niega y dejan todo como estaba.
 (Agrega `-e entorno=dev --vault-password-file .vault_pass` si trabajas por Tailscale.)
 
 ## Operación
@@ -54,7 +75,8 @@ ansible-playbook pruebas/nas-falla-disco.yml    # falla un disco, reconstruye y 
 - Respaldo manual: `systemctl start nas-respaldo-diario`.
 
 ## Pendiente (fuera de este rol)
-- **Usuarios SMB desde LDAP/AD**: hoy los grupos son locales y nadie tiene contraseña de Samba.
-  Hay que acordar con U5 (Fátima) cómo autenticar contra el directorio (contrato entre servicios).
+- **Personas reales en Samba**: hoy solo existe la cuenta de prueba. Agregar a las personas de cada
+  planta es sumar filas a `nas_usuarios_smb` (con su clave en el vault); ver "Cuentas" para el
+  directorio.
 - **Copia fuera del sitio**: los respaldos viven en el mismo arreglo; si se pierde el NAS completo,
   se pierden también. El siguiente paso es replicarlos a la nube (U7).

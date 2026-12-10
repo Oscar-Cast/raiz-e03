@@ -1,0 +1,47 @@
+---
+# Cuentas de Samba locales. La contraseña se compara con la del vault iniciando sesión de verdad
+# (smbclient contra el propio NAS): solo se cambia si no coincide, así la segunda corrida da
+# changed=0 y un cambio en el vault se aplica en la siguiente.
+- name: Usuario del sistema para cada cuenta de Samba (sin shell ni contraseña de inicio de sesión)
+  ansible.builtin.user:
+    name: "{{ item.usuario }}"
+    groups: "{{ item.grupos }}"
+    append: false
+    shell: /usr/sbin/nologin
+    create_home: false
+    password: "!"
+    system: true
+  loop: "{{ nas_usuarios_smb }}"
+  loop_control:
+    label: "{{ item.usuario }}"
+
+- name: ¿La contraseña de Samba de cada cuenta coincide con la del vault?
+  ansible.builtin.shell: |
+    set -eu
+    f=$(mktemp); trap 'rm -f "$f"' EXIT
+    printf 'username=%s\npassword=%s\n' "$NAS_USUARIO" "$NAS_CLAVE" > "$f"
+    smbclient --authentication-file="$f" --max-protocol=SMB3 -L localhost >/dev/null 2>&1
+  environment:
+    NAS_USUARIO: "{{ item.usuario }}"
+    NAS_CLAVE: "{{ item.password }}"
+  loop: "{{ nas_usuarios_smb }}"
+  loop_control:
+    label: "{{ item.usuario }}"
+  register: nas_smb_sesion
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Poner la contraseña de Samba donde no coincide
+  ansible.builtin.shell: |
+    set -euo pipefail
+    printf '%s\n%s\n' "$NAS_CLAVE" "$NAS_CLAVE" | smbpasswd -a -s "$NAS_USUARIO" >/dev/null
+  args:
+    executable: /bin/bash
+  environment:
+    NAS_USUARIO: "{{ item.item.usuario }}"
+    NAS_CLAVE: "{{ item.item.password }}"
+  loop: "{{ nas_smb_sesion.results }}"
+  when: item.rc != 0
+  changed_when: true
+  no_log: true
