@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# make crear (#72): construye desde hq-xal-ctl01 todo lo que se hace desde el nodo de control,
+# sin pasos intermedios, y mide cada fase (RTO del runbook):
+#   1. nube        terraform apply sin preguntas (VNet, nube-app01, nube-db01 con etiquetas)
+#   2. tailnet     unir-tailscale.sh con TS_AUTHKEY (sin enlaces) + llaves SSH de la nube por la API de Azure
+#   3. esperar     a que respondan todas las VMs del inventario (configuracion/esperar.yml)
+#   4. aplicar     configuracion/site.yml
+#   5. aplicar ×2  segunda corrida: debe dar changed=0 en todos (idempotencia)
+#   6. verificar   pruebas/verificar.yml (make verificar-servicios)
+# Las VMs locales las crean antes los crear-vm.ps1 de cada laptop (#69, #70, #71); este script
+# solo las espera.
+#
+# Uso (en ctl01, en la raíz del repo):
+#   read -rs TS_AUTHKEY; export TS_AUTHKEY       # reutilizable, tag:raiz, caducidad corta
+#   make crear ENTORNO=dev [CREADOS="hq-xal-mon01 ben-coa-srv01"] [DESDE=esperar]
+#
+#   CREADOS: VMs locales recién creadas: se borra su huella vieja de known_hosts y la nueva se
+#            acepta la primera vez (StrictHostKeyChecking=accept-new: nunca acepta una huella
+#            DISTINTA de la guardada). Las de la nube se leen por la API de Azure (fase 2).
+#   DESDE:   retoma desde una fase (nube|tailnet|esperar|aplicar|idempotencia|verificar).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.local/bin:$PATH"
+
+ENTORNO="${ENTORNO:-lan}"
+EQUIPO="${EQUIPO:-e03}"
+DESDE="${DESDE:-nube}"
+FASES=(nube tailnet esperar aplicar idempotencia verificar)
+[[ " ${FASES[*]} " == *" $DESDE "* ]] || { echo "DESDE debe ser una de: ${FASES[*]}"; exit 1; }
+VAULT=(--ask-vault-pass); [[ -f .vault_pass ]] && VAULT=(--vault-password-file .vault_pass)
+ANSIBLE=(ansible-playbook -i inventario/hosts.yml -e "entorno=$ENTORNO" "${VAULT[@]}")
+REGISTROS="$HOME/raiz-crear"; mkdir -p "$REGISTROS"
+SELLO="$(date +%Y%m%d-%H%M%S)"
+TIEMPOS="$REGISTROS/tiempos.csv"
+[[ -f "$TIEMPOS" ]] || echo "fecha,entorno,fase,segundos,resultado" >"$TIEMPOS"
+
+# Fallar pronto: lo que hace falta antes de empezar
+command -v ansible-playbook >/dev/null || { echo "Falta ansible-playbook (make verificar)"; exit 1; }
+if [[ "$DESDE" == nube || "$DESDE" == tailnet ]]; then
+  az account show >/dev/null 2>&1 || { echo "Falta az login"; exit 1; }
+  [[ "${TS_AUTHKEY:-}" == tskey-* ]] || { echo "Falta TS_AUTHKEY (read -rs TS_AUTHKEY; export TS_AUTHKEY)"; exit 1; }
+fi
+
+# Huellas de las VMs locales recreadas (ver CREADOS arriba)
+for h in ${CREADOS:-}; do
+  ip="$(grep -oP "^\s*$h:\s*\{\s*ip_ficha:\s*\K[0-9.]+" inventario/hosts.yml || true)"
+  ssh-keygen -R "$h" >/dev/null 2>&1 || true
+  [[ -n "$ip" ]] && { ssh-keygen -R "$ip" >/dev/null 2>&1 || true; }
+done
+export ANSIBLE_SSH_ARGS="-C -o ControlMaster=auto -o ControlPersist=60s -o StrictHostKeyChecking=accept-new"
+
+declare -A RESUMEN
+fase() {  # fase <nombre> <comando...>: corre, mide y registra; se detiene en la primera falla
+  local nombre="$1"; shift
+  local inicio=$SECONDS resultado=ok log="$REGISTROS/$SELLO-$nombre.log"
+  echo; echo "=== $(date +%T) fase $nombre (registro: $log)"
+  if ! "$@" 2>&1 | tee "$log"; then resultado=error; fi
+  local dur=$((SECONDS - inicio))
+  RESUMEN[$nombre]="$dur s $resultado"
+  echo "$(date -Iseconds),$ENTORNO,$nombre,$dur,$resultado" >>"$TIEMPOS"
+  if [[ $resultado != ok ]]; then
+    resumen; echo "Falló la fase '$nombre'. Corrige y retoma con: make crear ENTORNO=$ENTORNO DESDE=$nombre"; exit 1
+  fi
+}
+resumen() {
+  echo; echo "=== Resumen (tiempos en $TIEMPOS)"
+  for f in "${FASES[@]}"; do [[ -n "${RESUMEN[$f]:-}" ]] && printf '  %-13s %s\n' "$f" "${RESUMEN[$f]}"; done
+  return 0
+}
+idempotencia() {  # segunda corrida: ningún host con changed>0
+  "${ANSIBLE[@]}" configuracion/site.yml | tee "$REGISTROS/$SELLO-idempotencia.recap"
+  if grep -E '^\S+\s+:\s+ok=' "$REGISTROS/$SELLO-idempotencia.recap" | grep -vE 'changed=0 '; then
+    echo "No es idempotente: los hosts de arriba cambiaron en la segunda corrida"; return 1
+  fi
+}
+nube() {
+  (cd aprovisionamiento/nube && export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)" &&
+    terraform init -input=false >/dev/null && terraform apply -input=false -auto-approve -var "equipo=$EQUIPO")
+}
+
+activa=0
+for f in "${FASES[@]}"; do
+  [[ $f == "$DESDE" ]] && activa=1
+  [[ $activa == 1 ]] || continue
+  case $f in
+    nube)         fase nube nube ;;
+    tailnet)      fase tailnet aprovisionamiento/nube/unir-tailscale.sh ;;
+    esperar)      fase esperar "${ANSIBLE[@]}" configuracion/esperar.yml ;;
+    aplicar)      fase aplicar "${ANSIBLE[@]}" configuracion/site.yml ;;
+    idempotencia) fase idempotencia idempotencia ;;
+    verificar)    fase verificar "${ANSIBLE[@]}" pruebas/verificar.yml ;;
+  esac
+done
+unset TS_AUTHKEY
+resumen
+echo "Listo: infraestructura construida y verificada (entorno $ENTORNO)."
