@@ -2,7 +2,12 @@
 # Portal de trazabilidad y tienda (U7) en nube-app01, en contenedor.
 portal_dir: /opt/portal
 portal_fuente: "{{ playbook_dir }}/../contenedores/portal/"   # imagen y código en contenedores/
-portal_puerto: 80                                             # se publica solo por Tailscale (ADR 0002)
+portal_puerto: 80                                             # HTTP de Caddy: solo Tailscale y el propio host (ADR 0002)
+
+# Publicación en internet por HTTPS (#73, ADR 0014). portal_fqdn_publico viene del inventario
+# (group_vars/all/main.yml) y debe coincidir con la IP pública de Terraform (portal_publico allí).
+portal_publico: "{{ portal_fqdn_publico | default('') | length > 0 }}"
+portal_caddy_imagen: docker.io/library/caddy:2.11.9
 
 # Base de datos: el primer host del grupo `db` (nube-db01), por su IP privada de la VNet
 portal_db_host: "{{ hostvars[groups['db'][0]].ip_ficha }}"

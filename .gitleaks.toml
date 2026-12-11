@@ -1,0 +1,13 @@
+# Reglas de gitleaks para `make secretos` (#78). Las de omisión más las propias del proyecto.
+title = "RAÍZ"
+
+[extend]
+useDefault = true
+
+# Las reglas de omisión de gitleaks 8.16 (Debian) no reconocen las llaves de Tailscale
+# (revisión del #99): authkeys, API keys y clientes OAuth.
+[[rules]]
+id = "tailscale-authkey"
+description = "Llave de Tailscale (authkey, API key o cliente OAuth)"
+regex = '''tskey-(?:auth|api|client)-[A-Za-z0-9]{6,}-[A-Za-z0-9]{16,}'''
+keywords = ["tskey-"]

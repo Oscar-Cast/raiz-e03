@@ -1,0 +1,32 @@
+# Administrado por Ansible (rol portal, #73, ADR 0014). Proxy inverso delante del portal.
+{
+	# Certificado de Let's Encrypt por el reto HTTP-01 (puerto 80 abierto solo para eso y para
+	# redirigir). Sin correo: no se manda ningún dato personal a la CA.
+	admin off
+}
+
+{% if portal_publico | bool %}
+# Internet: solo HTTPS, con certificado válido. El http:// de este nombre lo redirige el bloque :80.
+{{ portal_fqdn_publico }} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy portal:8080
+}
+
+{% endif %}
+# Tailscale y el propio host: el portal por HTTP en http://nube-app01, como antes (ADR 0002); de
+# aquí también leen el monitoreo y las verificaciones. Cualquier otro origen (internet por la IP o
+# por el nombre) se redirige a HTTPS. Los retos ACME los atiende Caddy antes de estas rutas.
+:80 {
+	@privado remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48 127.0.0.0/8 ::1 10.0.0.0/8 172.16.0.0/12
+	handle @privado {
+		reverse_proxy portal:8080
+	}
+	handle {
+{% if portal_publico | bool %}
+		redir https://{{ portal_fqdn_publico }}{uri} permanent
+{% else %}
+		respond 403
+{% endif %}
+	}
+}

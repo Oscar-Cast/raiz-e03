@@ -12,7 +12,8 @@ Convierte `ben-cor-dc01` en el primer controlador del dominio **`ad.litoralcafe.
    (Tailscale) el DNS del dominio no responde por la IP de Tailscale: los clientes del dominio
    deben estar en la misma red que el DC. Tailscale no toma el DNS del servidor (`--accept-dns=false`).
    Tailscale arranca con retraso y los servicios tienen 3 min para arrancar (`ad_servicios_espera_ms`):
-   con poca RAM quedaba detenido al encender la VM.
+   con poca RAM quedaba detenido al encender la VM. Ese tiempo vale para todos los servicios y se fija
+   en todos los entornos, aunque no haya Tailscale.
 5. OUs `personas/{xalapa,coatepec,huatusco,cordoba,itinerantes,temporales}`, `grupos`, `servicios`.
 6. Grupos `ti`, `calidad-exportacion`, `planta-{coatepec,huatusco,cordoba}`.
 7. Usuarios de `ad_usuarios` (inicial: `turibe`). Contraseña inicial `vault_ad_password_inicial`,

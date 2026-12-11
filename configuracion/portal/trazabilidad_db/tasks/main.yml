@@ -61,3 +61,59 @@
     host: "{{ ip_ficha }}"
     port: "{{ trazabilidad_db_puerto }}"
     timeout: 30
+
+# --- Respaldo automático (#74, ADR 0015) ------------------------------------------------------
+- name: Herramientas del respaldo
+  ansible.builtin.apt:
+    name: "{{ ['curl'] + (['smbclient'] if trazabilidad_respaldo_nas_recurso | length > 0 else []) }}"
+    state: present
+
+- name: Carpeta de respaldos locales (solo root)
+  ansible.builtin.file:
+    path: "{{ trazabilidad_respaldo_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Scripts de respaldo y de prueba de restauración
+  ansible.builtin.template:
+    src: "{{ item }}.sh.j2"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0750"
+  loop: [raiz-respaldo, raiz-respaldo-probar]
+
+- name: Credencial del NAS (solo si hay recurso; contrato con U4)
+  ansible.builtin.copy:
+    dest: /etc/raiz-respaldo-nas.cred
+    content: |
+      username = {{ trazabilidad_respaldo_nas_usuario }}
+      password = {{ trazabilidad_respaldo_nas_password }}
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when: trazabilidad_respaldo_nas_recurso | length > 0
+
+- name: Sin credencial del NAS si no hay recurso
+  ansible.builtin.file:
+    path: /etc/raiz-respaldo-nas.cred
+    state: absent
+  when: trazabilidad_respaldo_nas_recurso | length == 0
+
+- name: Unidades de systemd del respaldo
+  ansible.builtin.template:
+    src: "raiz-respaldo.{{ item }}.j2"
+    dest: "/etc/systemd/system/raiz-respaldo.{{ item }}"
+    mode: "0644"
+  loop: [service, timer]
+  register: trazabilidad_respaldo_unidades
+
+- name: Temporizador diario activo
+  ansible.builtin.systemd_service:
+    name: raiz-respaldo.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ trazabilidad_respaldo_unidades is changed }}"
