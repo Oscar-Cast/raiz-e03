@@ -11,6 +11,18 @@
   tasks:
     - name: Verificar hipervisor
       block:
+        # Sin esto, si hv01 no responde el rescue no se ejecuta y verificar.yml se detiene aquí.
+        - name: Comprobar si hv01 responde
+          ansible.builtin.ping:
+          ignore_unreachable: true
+          register: alcanzable
+
+        - name: La VM hv01 responde por SSH
+          ansible.builtin.assert:
+            that: not (alcanzable.unreachable | default(false))
+            fail_msg: "{{ inventory_hostname }} no responde: {{ alcanzable.msg | default('inalcanzable') }}"
+            quiet: true
+
         - name: Estado del contenedor y del sistema dentro de él
           ansible.builtin.shell: |
             set -o pipefail

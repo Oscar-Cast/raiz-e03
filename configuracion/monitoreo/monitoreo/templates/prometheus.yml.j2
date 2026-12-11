@@ -83,3 +83,21 @@ scrape_configs:
       - target_label: __address__
         replacement: "{{ mon_escucha_blackbox }}"
 {% endfor %}
+
+  # Servicios DNS (mon_servicios_dns): el servidor responde y con la IP del inventario
+{% for s in mon_servicios_dns %}
+  - job_name: dns_{{ s.nombre | replace('-', '_') }}
+    metrics_path: /probe
+    params:
+      module: [dns_{{ s.nombre | replace('-', '_') }}]
+    static_configs:
+      - targets: ["{{ s.servidor }}"]
+        labels:
+          instance: {{ s.host }}
+          servicio: {{ s.nombre }}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: "{{ mon_escucha_blackbox }}"
+{% endfor %}

@@ -11,6 +11,7 @@
   vars:
     linux: "{{ groups['correo_linux'] | first }}"
     windows: "{{ groups['correo_windows'] | first }}"
+    ehlo: "{{ groups['control'] | first }}.{{ dominio_interno }}"   # FQDN de ctl01 (ficha), no un nombre inventado
     sondas:
       - { nombre: "{{ linux }}:25", inv: "{{ linux }}", host: "{{ hostvars[linux].ansible_host }}", puerto: 25, tls: false }
       - { nombre: "{{ linux }}:587 STARTTLS", inv: "{{ linux }}", host: "{{ hostvars[linux].ansible_host }}", puerto: 587, tls: true }
@@ -30,7 +31,7 @@
       block:
         - name: "Los servidores de correo saludan (y el 587 negocia STARTTLS)"
           ansible.builtin.command:
-            argv: "{{ [ansible_playbook_python, playbook_dir ~ '/smtp.py', item.host, '--puerto', item.puerto | string]
+            argv: "{{ [ansible_playbook_python, playbook_dir ~ '/smtp.py', item.host, '--puerto', item.puerto | string, '--ehlo', ehlo]
                       + (['--starttls'] if item.tls else []) }}"
           loop: "{{ sondas_en_limite }}"
           loop_control:
@@ -39,6 +40,7 @@
           changed_when: false
           # Por Tailscale (DERP) a veces una conexión se pierde aunque el servidor esté bien
           # (ben-cor-mail01 responde en ~0.6 s y una de cada tantas agota el tiempo): un reintento.
+          # En ansible-core 2.22, retries: 1 son 2 ejecuciones en total (comprobado contando corridas).
           retries: 1
           delay: 5
           until: smtp.rc == 0
@@ -61,5 +63,5 @@
 
         - name: Detener aquí si la verificación se corre sola
           ansible.builtin.fail:
-            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+            msg: "{{ verificacion_fallas | last }}"
           when: not (verificar_todo | default(false) | bool)

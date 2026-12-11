@@ -1,0 +1,44 @@
+# {{ ansible_managed }}
+# DNS interno de RAÍZ (issue #75, ADR 0012) en {{ ct.nombre }}. Generado desde el inventario de
+# Ansible (ip_ficha de cada host) y hv_contenedores del rol proxmox: no editar a mano.
+{% set zona = hv_dns_zona | regex_replace('\\.$', '') %}
+{% set registros = {} %}
+{% for h in groups['all'] | sort if hostvars[h].ip_ficha is defined %}
+{%   set _ = registros.update({h: hostvars[h].ip_ficha}) %}
+{% endfor %}
+{% for c in hv_contenedores if c.ip_ficha is defined %}
+{%   set _ = registros.update({c.nombre: c.ip_ficha}) %}
+{% endfor %}
+server:
+    interface: 0.0.0.0
+    port: 53
+    do-ip6: no
+    hide-identity: yes
+    hide-version: yes
+{% if not hv_dns_dnssec | bool %}
+    # Sin validación DNSSEC propia: el resolvedor de la red (DHCP) no entrega las pruebas NSEC
+    # de las zonas sin firmar y todo lo que no está firmado daría SERVFAIL (ver hv_dns_dnssec)
+    module-config: "iterator"
+{% endif %}
+
+    # Quién puede consultar (y usarlo para resolver nombres de internet)
+    access-control: 0.0.0.0/0 refuse
+{% for red in hv_dns_clientes %}
+    access-control: {{ red }} allow
+{% endfor %}
+
+    # Zona interna {{ zona }} (ficha 6.4): solo lo declarado aquí; lo demás es NXDOMAIN
+    local-zone: "{{ zona }}." static
+    local-data: "{{ zona }}. {{ hv_dns_ttl }} IN SOA {{ ct.nombre }}.{{ zona }}. ti.{{ dominio_publico }}. 1 3600 600 86400 {{ hv_dns_ttl }}"
+    local-data: "{{ zona }}. {{ hv_dns_ttl }} IN NS {{ ct.nombre }}.{{ zona }}."
+{% for nombre, ip in registros | dictsort %}
+    local-data: "{{ nombre }}.{{ zona }}. {{ hv_dns_ttl }} IN A {{ ip }}"
+    local-data-ptr: "{{ ip }} {{ hv_dns_ttl }} {{ nombre }}.{{ zona }}."
+{% endfor %}
+
+# Nombres de internet: se reenvían (la red del laboratorio no deja llegar a los servidores raíz)
+forward-zone:
+    name: "."
+{% for r in hv_dns_reenviar_a %}
+    forward-addr: {{ r }}
+{% endfor %}

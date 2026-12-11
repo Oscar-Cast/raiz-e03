@@ -8,6 +8,7 @@ Imprime una línea JSON con lo que vio; termina en 1 si algo no se cumple.
 import argparse
 import json
 import smtplib
+import socket
 import ssl
 import sys
 
@@ -18,13 +19,15 @@ def main():
     ap.add_argument("--puerto", type=int, default=25)
     ap.add_argument("--starttls", action="store_true", help="exigir STARTTLS anunciado y negociado")
     ap.add_argument("--timeout", type=float, default=10)
+    ap.add_argument("--ehlo", default=socket.getfqdn(), help="nombre con el que se presenta (FQDN del nodo de control)")
     a = ap.parse_args()
 
     r = {"servidor": a.servidor, "puerto": a.puerto}
+    s = None
     try:
         # Con el servidor en el constructor: falla (SMTPConnectError) si el saludo no es 220, y
         # starttls() tiene el nombre del servidor.
-        s = smtplib.SMTP(a.servidor, a.puerto, local_hostname="verificar.raiz", timeout=a.timeout)
+        s = smtplib.SMTP(a.servidor, a.puerto, local_hostname=a.ehlo, timeout=a.timeout)
         codigo, respuesta = s.ehlo()
         r["ehlo"] = f"{codigo} {respuesta.decode(errors='replace').splitlines()[0]}"
         if codigo != 250:
@@ -44,6 +47,9 @@ def main():
         r["error"] = f"{type(e).__name__}: {e}"
         print(json.dumps(r, ensure_ascii=False))
         return 1
+    finally:
+        if s is not None:
+            s.close()   # tras quit() no hace nada; si algo falló a medias, cierra el socket
     print(json.dumps(r, ensure_ascii=False))
     return 0
 

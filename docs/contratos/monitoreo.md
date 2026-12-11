@@ -29,6 +29,13 @@ demás. Sin secretos.
 |---|---|---|
 | Portal de trazabilidad (U7) | `http://nube-app01/salud` | Oscar |
 
+Los servidores DNS van en `mon_servicios_dns` (`nombre`, `host`, `servidor`, `consulta` y
+`respuesta` esperada); si no responden o dan otra IP durante 2 minutos → alerta `DnsCaido`.
+
+| Servicio | Servidor | Responsable |
+|---|---|---|
+| DNS interno `int.litoralcafe.mx` (U6, ADR 0012) | `hq-xal-hv01:53` en el laboratorio; `10.10.1.15` en `final` | Abdel |
+
 ## Lo que el monitoreo necesita de otros servicios
 | De quién | Qué | Estado |
 |---|---|---|
