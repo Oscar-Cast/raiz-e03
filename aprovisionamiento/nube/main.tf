@@ -63,6 +63,12 @@ variable "usuarios_github" {
   default     = ["Oscar-Cast"]
 }
 
+variable "portal_publico" {
+  description = "Publicar el portal por HTTPS en internet (IP pública con nombre DNS de Azure, #73)"
+  type        = bool
+  default     = true
+}
+
 provider "azurerm" {
   features {}
   subscription_id = var.suscripcion
@@ -118,12 +124,43 @@ resource "azurerm_subnet" "nube" {
   default_outbound_access_enabled = true
 }
 
-# Sin reglas de entrada propias: las reglas por omisión de Azure niegan todo lo que venga de
-# internet y permiten el tráfico dentro de la VNet. La administración entra por Tailscale.
+# Las reglas por omisión de Azure niegan todo lo que venga de internet y permiten el tráfico dentro
+# de la VNet. La administración (SSH) y PostgreSQL siguen solo por Tailscale. Las únicas reglas de
+# entrada propias son las del portal público (#73, ADR 0014): 443 y 80, y solo hacia nube-app01.
 resource "azurerm_network_security_group" "nube" {
   name                = "${local.prefijo}-nsg"
   location            = azurerm_resource_group.nube.location
   resource_group_name = azurerm_resource_group.nube.name
+  tags                = local.etiquetas
+}
+
+# 443: el portal por HTTPS. 80: solo para el reto HTTP-01 de Let's Encrypt y para redirigir a HTTPS
+# (Caddy no sirve el portal por HTTP a internet).
+resource "azurerm_network_security_rule" "portal" {
+  for_each                    = var.portal_publico ? { https = { prioridad = 100, puerto = "443" }, http = { prioridad = 110, puerto = "80" } } : {}
+  name                        = "permitir-portal-${each.key}"
+  priority                    = each.value.prioridad
+  direction                   = "Inbound"
+  access                      = "Allow"
+  protocol                    = "Tcp"
+  source_address_prefix       = "Internet"
+  source_port_range           = "*"
+  destination_address_prefix  = local.vms["nube-app01"].ip
+  destination_port_range      = each.value.puerto
+  resource_group_name         = azurerm_resource_group.nube.name
+  network_security_group_name = azurerm_network_security_group.nube.name
+}
+
+# IP pública solo para nube-app01, con nombre DNS de Azure:
+# raiz-<equipo>-trazabilidad.<región>.cloudapp.azure.com (no controlamos litoralcafe.mx; ADR 0014).
+resource "azurerm_public_ip" "portal" {
+  count               = var.portal_publico ? 1 : 0
+  name                = "raiz-${var.equipo}-nube-app01-pip"
+  location            = azurerm_resource_group.nube.location
+  resource_group_name = azurerm_resource_group.nube.name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+  domain_name_label   = "raiz-${var.equipo}-trazabilidad"
   tags                = local.etiquetas
 }
 
@@ -145,6 +182,7 @@ resource "azurerm_network_interface" "vm" {
     subnet_id                     = azurerm_subnet.nube[each.value.subred].id
     private_ip_address_allocation = "Static"
     private_ip_address            = each.value.ip
+    public_ip_address_id          = each.key == "nube-app01" && var.portal_publico ? azurerm_public_ip.portal[0].id : null
   }
 }
 
@@ -205,3 +243,8 @@ output "vms" {
 }
 
 output "grupo_recursos" { value = azurerm_resource_group.nube.name }
+
+output "portal_url" {
+  description = "URL pública del portal (#73); null si portal_publico = false"
+  value       = var.portal_publico ? "https://${azurerm_public_ip.portal[0].fqdn}" : null
+}
