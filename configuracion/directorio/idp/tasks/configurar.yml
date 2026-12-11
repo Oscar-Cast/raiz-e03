@@ -279,17 +279,19 @@
         service_accounts_enabled: false
         root_url: "{{ item.url }}"
         base_url: "{{ item.url }}"
-        redirect_uris: "{{ [item.url ~ idp_cb] + ([idp_lab ~ idp_cb] if idp_lab else []) }}"
-        web_origins: "{{ [item.url] + ([idp_lab] if idp_lab else []) }}"
+        redirect_uris: "{{ [item.url ~ idp_cb] + (idp_lab | product([idp_cb]) | map('join') | list) }}"
+        web_origins: "{{ [item.url] + idp_lab }}"
         attributes:
           # Keycloak separa varias URIs de cierre de sesión con "##"
-          post.logout.redirect.uris: "{{ ([item.url ~ idp_salida] + ([idp_lab ~ idp_salida] if idp_lab else [])) | join('##') }}"
+          post.logout.redirect.uris: "{{ ([item.url ~ idp_salida] + (idp_lab | product([idp_salida]) | map('join') | list)) | join('##') }}"
           pkce.code.challenge.method: S256
         state: present
       vars:
         idp_cb: "{{ item.callback | default('/*') }}"
         idp_salida: "{{ '/' if item.callback is defined else '/*' }}"
-        idp_lab: "{{ idp_origenes_laboratorio[item.id] | default('') }}"
+        # Uno o varios orígenes de laboratorio por cliente (texto o lista); vacíos fuera
+        idp_lab_crudo: "{{ idp_origenes_laboratorio[item.id] | default([]) }}"
+        idp_lab: "{{ ([idp_lab_crudo] if idp_lab_crudo is string else idp_lab_crudo) | select | list }}"
       loop: "{{ idp_clientes }}"
       loop_control:
         label: "{{ item.id }}"

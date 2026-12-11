@@ -67,8 +67,10 @@ idp_clientes:
 # origen web. El portal y la tienda los sirve la misma app en nube-app01 (por HTTP: solo se publica
 # por Tailscale, ADR 0002). monitoreo: nombre corto, que se usa en dev (MagicDNS)
 # y en lan (hosts del navegador; #54). Los clientes aceptan estos orígenes en todos los entornos; en final no
-# se usan. webmail: no hay correo web todavía.
+# se usan. webmail: no hay correo web todavía. Cada cliente acepta uno (texto) o varios (lista).
+# portal-trazabilidad también acepta la URL pública de Azure con HTTPS (#73, ADR 0014) cuando el
+# inventario define portal_fqdn_publico.
 idp_origenes_laboratorio:
-  portal-trazabilidad: http://nube-app01
+  portal-trazabilidad: "{{ ['http://nube-app01'] + (['https://' ~ portal_fqdn_publico] if portal_fqdn_publico | default('') | length > 0 else []) }}"
   tienda: http://nube-app01
   monitoreo: https://hq-xal-mon01

@@ -38,6 +38,7 @@ Cerrar sesión regresa a la raíz de la app (`<url>/`); PKCE `S256` obligatorio.
 | client_id | Redirect URI | Tras cerrar sesión | Origen web |
 |---|---|---|---|
 | `portal-trazabilidad` | `http://nube-app01/auth/callback` | `http://nube-app01/` | `http://nube-app01` |
+| `portal-trazabilidad` | `https://<portal_fqdn_publico>/auth/callback` | `https://<portal_fqdn_publico>/` | `https://<portal_fqdn_publico>` |
 | `tienda` | `http://nube-app01/auth/callback` | `http://nube-app01/` | `http://nube-app01` |
 | `monitoreo` | `https://hq-xal-mon01/oauth2/callback` | `https://hq-xal-mon01/` | `https://hq-xal-mon01` |
 
@@ -45,6 +46,12 @@ El portal y la tienda los sirve la misma app en nube-app01; va por HTTP porque s
 Tailscale (ADR 0002). Confirmado por el orquestador en el PR #42. `monitoreo` usa el nombre corto en
 `dev` (MagicDNS) y en `lan` (entrada en `hosts` del navegador); lo pidió Abdel en el #54.
 Los clientes aceptan estos orígenes en todos los entornos, también en `final`, donde simplemente no se usan.
+
+URL pública del portal (#73, ADR 0014): si el inventario define `portal_fqdn_publico` (hoy
+`raiz-e03-trazabilidad.northcentralus.cloudapp.azure.com`), `portal-trazabilidad` también la acepta.
+Para que el inicio de sesión use esa URL, el portal debe mandar `https://<portal_fqdn_publico>/auth/callback`
+como `redirect_uri`. El navegador sigue necesitando llegar a `sso.litoralcafe.mx` (Tailscale y la entrada
+en `hosts`): el IdP no se publica en internet.
 
 **Pendientes:**
 - `webmail`: el correo Linux (#25) y el Windows (#36) no instalan correo web, así que no hay callback
