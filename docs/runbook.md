@@ -78,9 +78,12 @@ aunque la corrida pase.
 
 Con las VMs locales ya creadas (pasos 1 y 2), en ctl01:
 ```
-read -rs TS_AUTHKEY; export TS_AUTHKEY          # reutilizable, tag:raiz, caducidad corta
-make crear ENTORNO=dev CREADOS="<VMs locales recreadas>"
+make crear ENTORNO=dev CREADOS="<VMs locales recreadas>" [LIMITE='hq_xal:ben_coa:nube']
 ```
+No pregunta nada: la authkey de Tailscale sale del vault (`vault_tailscale_authkey`, que se abre
+con `.vault_pass`). Se pone una vez con `make vault-editar`: reutilizable, con `tag:raiz`. **Caduca a
+los 90 días como máximo**: anota la fecha y renuévala antes (Settings → Keys de la consola). Para
+una corrida suelta con otra llave, `read -rs TS_AUTHKEY; export TS_AUTHKEY` tiene prioridad.
 Fases, cada una medida en `~/raiz-crear/tiempos.csv` y con su registro en `~/raiz-crear/`:
 `nube` (terraform sin preguntas) → `tailnet` (nube con authkey; su llave SSH se lee por la API de
 Azure y va directo a `known_hosts`) → `esperar` (las 12 responden; `configuracion/esperar.yml`) →

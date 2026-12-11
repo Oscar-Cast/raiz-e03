@@ -11,12 +11,13 @@
 # solo las espera.
 #
 # Uso (en ctl01, en la raíz del repo):
-#   read -rs TS_AUTHKEY; export TS_AUTHKEY       # reutilizable, tag:raiz, caducidad corta
 #   make crear ENTORNO=dev [CREADOS="hq-xal-mon01 ben-coa-srv01"] [DESDE=esperar] [LIMITE=...]
 #
 #   CREADOS: VMs locales recién creadas: se borra su huella vieja de known_hosts y la nueva se
 #            acepta la primera vez (StrictHostKeyChecking=accept-new: nunca acepta una huella
 #            DISTINTA de la guardada). Las de la nube se leen por la API de Azure (fase 2).
+#   La authkey de Tailscale (reutilizable, tag:raiz) sale del vault, vault_tailscale_authkey, que
+#   se abre con .vault_pass: la corrida no pregunta nada. TS_AUTHKEY en el entorno tiene prioridad.
 #   DESDE:   retoma desde una fase (nube|tailnet|esperar|aplicar|idempotencia|verificar).
 #   LIMITE:  solo esas VMs (patrón de Ansible), p. ej. LIMITE='hq_xal:ben_coa:nube' para levantar
 #            dos sedes y la nube (H2) o reconstruir un componente (#87). La nube se crea igual; las
@@ -43,7 +44,13 @@ TIEMPOS="$REGISTROS/tiempos.csv"
 command -v ansible-playbook >/dev/null || { echo "Falta ansible-playbook (make verificar)"; exit 1; }
 if [[ "$DESDE" == nube || "$DESDE" == tailnet ]]; then
   az account show >/dev/null 2>&1 || { echo "Falta az login"; exit 1; }
-  [[ "${TS_AUTHKEY:-}" == tskey-* ]] || { echo "Falta TS_AUTHKEY (read -rs TS_AUTHKEY; export TS_AUTHKEY)"; exit 1; }
+  if [[ -z "${TS_AUTHKEY:-}" ]]; then  # del vault, sin imprimirla ni dejarla en disco
+    TS_AUTHKEY="$(ansible-vault view "${VAULT[@]}" inventario/group_vars/all/vault.yml |
+      sed -nE "s/^vault_tailscale_authkey:[[:space:]]*['\"]?([^'\" ]+).*/\1/p")" || TS_AUTHKEY=""
+  fi
+  [[ "${TS_AUTHKEY:-}" == tskey-* ]] ||
+    { echo "Falta vault_tailscale_authkey en el vault (make vault-editar) o TS_AUTHKEY en el entorno"; exit 1; }
+  export TS_AUTHKEY
 fi
 
 # Huellas de las VMs locales recreadas (ver CREADOS arriba)

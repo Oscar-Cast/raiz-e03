@@ -32,7 +32,7 @@ probar: ## Aplica solo a un host: make probar LIMITE=ben-coa-nas01
 aplicar: ## (Orquestador) Aplica toda la configuración
 	$(ANSIBLE) $(PLAYBOOK)
 
-crear: ## (Orquestador) Nube + tailnet + esperar VMs + aplicar ×2 + verificar: make crear ENTORNO=dev (TS_AUTHKEY)
+crear: ## (Orquestador) Nube + tailnet + esperar VMs + aplicar ×2 + verificar: make crear ENTORNO=dev [LIMITE=...] (authkey del vault)
 	ENTORNO=$(ENTORNO) EQUIPO=$(EQUIPO) CREADOS="$(CREADOS)" DESDE="$(DESDE)" LIMITE="$(LIMITE)" ./scripts/crear.sh
 
 destruir: ## (Orquestador) Destruye la nube y quita sus nodos de Tailscale (TS_API_KEY opcional)
