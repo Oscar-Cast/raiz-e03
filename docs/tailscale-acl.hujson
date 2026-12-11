@@ -1,7 +1,9 @@
 // Política de acceso de la tailnet del equipo (Admin console → Access controls).
 // Reemplaza los correos por las cuentas con las que cada quien entró a Tailscale.
 // Efecto: las tres personas alcanzan las VMs (tag:raiz) por SSH/WinRM y servicios,
-// las VMs se ven entre sí, pero NADIE puede entrar a las laptops de los demás.
+// las VMs se ven entre sí, y nadie entra a las laptops de los demás, salvo una excepción: el
+// orquestador entra por SSH (solo el 22) a las laptops del equipo para que crear-todo.ps1 llame al
+// crear-vm.ps1 de cada una (#72). Cada laptop solo acepta las llaves de GitHub del orquestador.
 {
   "groups": {
     "group:equipo": ["orquestador@example.com", "fatima@example.com", "abdel@example.com"]
@@ -11,6 +13,7 @@
   },
   "acls": [
     { "action": "accept", "src": ["group:equipo"], "dst": ["tag:raiz:*"] },
-    { "action": "accept", "src": ["tag:raiz"],     "dst": ["tag:raiz:*"] }
+    { "action": "accept", "src": ["tag:raiz"],     "dst": ["tag:raiz:*"] },
+    { "action": "accept", "src": ["orquestador@example.com"], "dst": ["group:equipo:22"] }
   ]
 }
