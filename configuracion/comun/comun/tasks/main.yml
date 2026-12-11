@@ -34,3 +34,17 @@
       PasswordAuthentication no
     mode: "0644"
   notify: Reiniciar ssh
+
+# --- DNS interno (#95, ADR 0012): en lan/final las VMs Linux de los sitios resuelven
+# int.litoralcafe.mx con el contenedor hq-xal-srv01 (que también reenvía los nombres de internet).
+# No se toca: dev (MagicDNS), la nube (DNS de Azure), el hipervisor (lo publica él) y los hosts
+# con su propio unbound (correo_linux). Si la VM tiene Tailscale, tampoco: Tailscale reescribe
+# resolv.conf y quitarle el DNS rompería el modo dev al volver a él.
+- name: DNS interno como resolvedor (lan/final)
+  ansible.builtin.include_tasks: dns.yml
+  when:
+    - dns_interno | length > 0
+    - inventory_hostname not in groups['nube'] | default([])
+    - inventory_hostname not in groups['hipervisor'] | default([])
+    - inventory_hostname not in groups['correo_linux'] | default([])
+    - ansible_facts.tailscale0 is not defined
