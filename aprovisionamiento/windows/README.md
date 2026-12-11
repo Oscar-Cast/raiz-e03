@@ -53,6 +53,17 @@ Si la VM ya existe, no la toca. El adaptador puente se elige solo (la tarjeta f�
 omisión, p. ej. el Wi-Fi); se puede fijar con `-Puente` o con la clave `Puente` de `maquinas.psd1`. Antes de recrear una VM real, borra su nodo viejo en la consola de
 Tailscale (si no, entra como `<host>-1` y el script falla a propósito).
 
+### En qué disco quedan
+
+Bases, clones, capturas y `tiempos.csv` van a la carpeta por omisión de VirtualBox (o a `-Carpeta`).
+Para usar otro disco sin mover lo que ya existe:
+
+```powershell
+& "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe" setproperty machinefolder "D:\VirtualBox VMs"
+```
+
+Un clon enlazado puede vivir en otro disco que su base: solo guarda las diferencias.
+
 ## Lanzarlo por SSH (orquestador, #72)
 
 Una sesión SSH a Windows no tiene escritorio y estas VMs deben arrancar con ventana. Por eso el

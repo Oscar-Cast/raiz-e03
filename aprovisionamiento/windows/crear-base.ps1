@@ -30,7 +30,8 @@ param(
   [Parameter(Mandatory)][ValidateSet('core', 'gui')][string]$Tipo,
   [switch]$Reconstruir,
   [string]$Iso,
-  [string]$Carpeta = (Join-Path $env:USERPROFILE 'VirtualBox VMs'),
+  # Sin -Carpeta: la carpeta por omisión de VirtualBox (VBoxManage setproperty machinefolder <ruta>)
+  [string]$Carpeta,
   [int]$MinutosInstalacion = 90,
   # Con ventana: sin ella (headless), Windows 11 frena el proceso de la VM para ahorrar energía y
   # Windows invitado se congela (reloj detenido, "TM: Giving up catch-up"; pruebas del #70).
@@ -38,6 +39,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'comun.ps1')
+if (-not $Carpeta) { $Carpeta = Get-CarpetaVms }
 
 $base = "raiz-base-ws2025-$Tipo"
 $carpetaVm = Join-Path $Carpeta $base

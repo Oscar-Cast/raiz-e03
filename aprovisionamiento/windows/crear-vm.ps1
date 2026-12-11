@@ -49,7 +49,8 @@ param(
   [switch]$Prueba,
   [ValidateSet('dev', 'lan')][string]$Modo = 'dev',
   [string]$Puente,
-  [string]$Carpeta = (Join-Path $env:USERPROFILE 'VirtualBox VMs'),
+  # Sin -Carpeta: la carpeta por omisión de VirtualBox (VBoxManage setproperty machinefolder <ruta>)
+  [string]$Carpeta,
   [int]$MinutosArranque = 25,
   [int]$MinutosPreparar = 15,
   [int]$MinutosSsh = 5,
@@ -61,6 +62,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $raiz = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 . (Join-Path $PSScriptRoot 'comun.ps1')
+if (-not $Carpeta) { $Carpeta = Get-CarpetaVms }
 
 # --- Datos ---
 $inventario = Get-Content -Raw -Encoding UTF8 (Join-Path $raiz 'inventario\hosts.yml')

@@ -21,6 +21,13 @@ function Test-Encendida([string]$vm) { [bool]((& $vbm list runningvms) -match "^
 # Tarjeta física para el adaptador puente: la que lleva la ruta por omisión con mejor métrica
 # (ruta + interfaz), entre las que VirtualBox puede usar de puente y están encendidas. Así funciona
 # desde vacío, sin copiarla de otra VM. Se descartan las virtuales (Hyper-V/WSL, VPN, Tailscale).
+# Carpeta donde VirtualBox guarda las VMs nuevas ("Default machine folder"). Para mandar bases y
+# clones a otro disco sin mover las existentes: VBoxManage setproperty machinefolder "D:\VirtualBox VMs"
+function Get-CarpetaVms {
+  foreach ($l in (& $vbm list systemproperties)) { if ("$l" -match '^Default machine folder:\s+(.+)$') { return $Matches[1].Trim() } }
+  return (Join-Path $env:USERPROFILE 'VirtualBox VMs')
+}
+
 function Get-TarjetaPuente {
   $puentes = @{}; $nombre = $null
   foreach ($l in (& $vbm list bridgedifs)) {
