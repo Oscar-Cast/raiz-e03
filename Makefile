@@ -6,6 +6,7 @@ PLAYBOOK := configuracion/site.yml
 VAULT    := $(if $(wildcard .vault_pass),--vault-password-file .vault_pass,--ask-vault-pass)
 ANSIBLE  := ansible-playbook -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT)
 
+.PHONY: secretos
 .PHONY: ayuda deps ping lint probar aplicar crear destruir vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar carga verificar-servicios
 
 ayuda: ## Muestra esta ayuda
@@ -45,6 +46,9 @@ carga: ## (U2) Pruebas de carga: make carga SERVICIO=portal|nas|ad
 
 verificar-servicios: ## (U8) Verificación funcional de todos los servicios
 	$(ANSIBLE) pruebas/verificar.yml
+
+secretos: ## (U8) Busca secretos en todo el historial con gitleaks; evidencia en ~/raiz-crear/
+	./scripts/secretos.sh
 
 vault-crear: ## Crea el archivo cifrado de secretos
 	ansible-vault create inventario/group_vars/all/vault.yml $(VAULT)
