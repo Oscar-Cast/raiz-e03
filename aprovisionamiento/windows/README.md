@@ -67,21 +67,27 @@ Un clon enlazado puede vivir en otro disco que su base: solo guarda las diferenc
 ## Lanzarlo por SSH (orquestador, #72)
 
 Una sesión SSH a Windows no tiene escritorio y estas VMs deben arrancar con ventana. Por eso el
-orquestador no llama a `crear-vm.ps1` directo, sino a `lanzar-remoto.ps1` con los mismos parámetros:
+orquestador no llama a `crear-vm.ps1` directo, sino a `lanzar-remoto.ps1` con los mismos parámetros.
+Los secretos van por la entrada estándar (`-SecretosPorEntrada`, una línea `NOMBRE=valor` por
+secreto), así no aparecen en el texto del comando SSH; sin ese parámetro se toman del entorno:
 
-```powershell
-ssh fatim@honeyclown "powershell -NoProfile -ExecutionPolicy Bypass -File C:\raiz-e03\aprovisionamiento\windows\lanzar-remoto.ps1 -Nombre ben-cor-dc01"
+```bash
+printf 'RAIZ_WIN_ANSIBLE_PASSWORD=%s\nTS_AUTHKEY=%s\n' "$clave" "$llave" |
+  ssh fatim@honeyclown "powershell -NoProfile -ExecutionPolicy Bypass -File C:\raiz-e03\aprovisionamiento\windows\lanzar-remoto.ps1 -Nombre ben-cor-dc01 -SecretosPorEntrada"
 ```
 
-1. Guarda los secretos de la sesión SSH (`RAIZ_WIN_ANSIBLE_PASSWORD`, `TS_AUTHKEY`) en
-   `%LOCALAPPDATA%\raiz\remoto\<trabajo>` (solo el usuario y SYSTEM la leen).
-2. Registra la tarea `\RAIZ\crear <host>` de tipo *Interactive*: corre en la sesión de escritorio
-   ya iniciada, sin guardar la contraseña de Windows, y la dispara.
-3. La tarea lee el archivo, **lo borra** y llama a `crear-vm.ps1`; la VM abre su ventana en el escritorio.
-4. El avance se ve por SSH; al final borra la tarea y sale con el código de `crear-vm.ps1`.
+1. Cifra los secretos con DPAPI (solo este usuario en este equipo los descifra) y los guarda con los
+   parámetros en `%LOCALAPPDATA%\raiz\remoto\<trabajo>`, que solo leen el usuario y SYSTEM.
+2. Registra la tarea `\RAIZ\crear <trabajo>` (nombre único por lanzamiento) de tipo *Interactive*:
+   corre en la sesión de escritorio ya iniciada, sin guardar la contraseña de Windows, y la dispara.
+3. La tarea lee el archivo, **lo borra** (también si falla) y llama a `crear-vm.ps1`; la VM abre su
+   ventana en el escritorio.
+4. El avance se ve por SSH (incluido el final del registro); al terminar borra la tarea y sale con el
+   código de `crear-vm.ps1`.
 
-Requiere la sesión de Windows de Fátima **iniciada** (bloqueada sirve). Si no lo está, la tarea no
-arranca y el script lo dice en menos de un minuto.
+Al empezar limpia los restos de un lanzamiento cortado (Ctrl+C o corte de SSH): tareas `\RAIZ\crear *`
+detenidas y archivos de datos de más de 10 min. Requiere la sesión de Windows de Fátima **iniciada**
+(bloqueada sirve); si no lo está, la tarea no arranca y el script lo dice en menos de un minuto.
 
 ## Secretos
 

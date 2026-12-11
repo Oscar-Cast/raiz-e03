@@ -38,7 +38,7 @@ function Get-TarjetaPuente {
     $ip = Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue
     $tarjeta = Get-NetAdapter -InterfaceIndex $_.ifIndex -ErrorAction SilentlyContinue
     if ($tarjeta -and $tarjeta.Status -eq 'Up' -and $puentes.ContainsKey($tarjeta.InterfaceDescription) -and
-        $tarjeta.InterfaceDescription -notmatch 'Hyper-V|VirtualBox|VPN|TAP|Tailscale|WireGuard') {
+        $tarjeta.InterfaceDescription -notmatch 'Hyper-V|VirtualBox|Virtual|Loopback|VPN|TAP|Tailscale|WireGuard|ZeroTier') {
       [pscustomobject]@{ Tarjeta = $tarjeta.InterfaceDescription; Metrica = $_.RouteMetric + $ip.InterfaceMetric }
     }
   }
