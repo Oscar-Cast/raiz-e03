@@ -20,14 +20,32 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
 
 | Laptop | Hipervisor | VMs | Cómo se crean |
 |---|---|---|---|
-| orquestador | VirtualBox | hq-xal-ctl01, hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 | `crear-vm-debian.ps1` |
+| orquestador | VirtualBox | hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 (hq-xal-ctl01 aparte, #72) | `crear-vm.ps1 -Nombre <host>`: crea **y prepara** sin entrar a la VM (#69) |
 | abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | A mano en VMware |
 | fatima | VirtualBox | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) | A mano |
 
-- **Debian 13 en VirtualBox:** `aprovisionamiento/virtualbox/crear-vm-debian.ps1` (instalación
-  desatendida con la plantilla preseed). Crea el adaptador 1 NAT, con SSH redirigido a
-  `127.0.0.1:<PuertoSsh>`, y el adaptador 2 Puente. Si ya existe una VM con ese nombre, se detiene
-  sin tocarla. **No se usa para las VMs de Abdel.**
+Las tres laptops siguen la **misma interfaz** (decisión en #80): `aprovisionamiento/<carpeta>/crear-vm.ps1
+-Nombre <host> [-Prueba -Perfil <host>]`, secretos solo en variables de entorno, código de salida 0 =
+VM preparada, y una línea por VM en `tiempos.csv` (`fecha,nombre,perfil,crear_s,instalar_s,preparar_s,total_s,estado`).
+
+- **Debian 13 en VirtualBox (orquestador):** un comando por VM la crea, espera a que responda por
+  SSH y la prepara (paso 2 incluido: usuario `ansible`, IP de la ficha y Tailscale):
+  ```
+  $env:RAIZ_VM_CONTRASENA = '<SECRETO>'; $env:TS_AUTHKEY = '<SECRETO>'
+  powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\virtualbox\crear-vm.ps1 -Nombre hq-xal-mon01
+  ```
+  - `TS_AUTHKEY`: reutilizable, `tag:raiz`, caducidad corta. Viaja a la VM por la entrada estándar
+    de ssh: no queda en la línea de comandos ni en disco. `-Modo lan` no la usa.
+  - Tamaño, puerto NAT y llaves en `maquinas.psd1`; la IP de la ficha, de `inventario/hosts.yml`;
+    la ISO, de Descargas; la tarjeta puente, la de hq-xal-ctl01 (`-Iso`/`-Puente` para cambiarlas).
+  - Si la VM ya existe, no la toca y falla. `-SoloPreparar` repite solo la preparación (sin daño).
+  - Borra antes la máquina vieja en la consola de Tailscale: si la nueva queda como `<host>-1`, el
+    script falla y lo dice.
+  - Prueba sin tocar nada del equipo: `-Nombre ben-hua-mon99 -Prueba -Perfil hq-xal-mon01` (sin IP
+    de la ficha ni Tailscale, SSH en `127.0.0.1:2299`); después `VBoxManage unregistervm ben-hua-mon99 --delete`.
+  - Tiempos en `%USERPROFILE%\VirtualBox VMs\tiempos.csv` (sirven para el RTO).
+  - Por dentro usa `crear-vm-debian.ps1` (instalación desatendida con la plantilla preseed; adaptador
+    1 NAT con SSH en `127.0.0.1:<PuertoSsh>`, adaptador 2 Puente). **No se usa para las VMs de Abdel.**
 - **VMs de Abdel (VMware):** se crean a mano con los mismos dos adaptadores (1 NAT, 2 puente).
   ben-coa-nas01 lleva además un controlador SCSI con 4 discos extra (3 del RAID 5 y 1 de repuesto).
   El rol `nas_raid` los busca por `/dev/disk/by-path` del controlador SCSI de VMware
@@ -36,20 +54,19 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
   (en VirtualBox las rutas son `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
   `configuracion/virtualizacion/proxmox/README.md` también da por hecho VMware para hv01 (`vmbr0` por
   NAT y sin virtualización anidada por Hyper-V/WSL2).
-  ```
-  .\aprovisionamiento\virtualbox\crear-vm-debian.ps1 -Nombre hq-xal-mon01 -PuertoSsh 2223 `
-     -Usuario <usuario> -Contrasena '<SECRETO>' -UsuariosGitHub <tu-usuario-github> `
-     -Iso <ruta>\debian-13.x-amd64-DVD-1.iso -Puente '<tarjeta de red>'
-  ```
 - **Windows Server 2025** y **Proxmox (hv01):** se instalan a mano con los mismos dos adaptadores.
 - No cambies la red desde la interfaz del hipervisor después de crear la VM: el adaptador 1 es NAT
   y el 2 es Puente.
 
 ### 2. Preparar cada VM (dentro de la VM, como root / Administrador)
 
-- Debian: `scripts/preparar-vm-debian.sh <host> <usuarios-github...>`
-  - `lan`: `MODO=lan IP_FICHA=<ip de la ficha> bash preparar-vm-debian.sh ...`
-  - `dev`: `export TS_AUTHKEY='<SECRETO>'` antes de ejecutarlo; la VM entra a la tailnet con `tag:raiz`.
+- Debian en VirtualBox: ya lo hizo `crear-vm.ps1` (paso 1). Para las demás Debian:
+  `scripts/preparar-vm-debian.sh <host> <usuarios-github...>`
+  - **Siempre** `IP_FICHA=<ip de la ficha>`, también en `dev`: los roles la usan en todos los
+    entornos (el rol `ldap` verifica binds en `ldap://<ip_ficha>`). Sin ella, `make aplicar` falla (#69).
+  - `lan`: `MODO=lan IP_FICHA=<ip> bash preparar-vm-debian.sh ...`
+  - `dev`: `export TS_AUTHKEY='<SECRETO>'` y `IP_FICHA=<ip> bash preparar-vm-debian.sh ...`; la VM
+    entra a la tailnet con `tag:raiz`. Si ya está en la tailnet, no pide la llave.
   - Usa `su -` (con guion): sin el guion, el PATH no trae `/usr/sbin`.
 - Windows: `.\preparar-vm-windows.ps1 -Nombre <host> -UsuariosGitHub <a>,<b> [-IpFicha <ip>]`.
   Para `dev`, instala Tailscale y corre `tailscale up --authkey=<SECRETO> --hostname=<host> --advertise-tags=tag:raiz`.
@@ -68,9 +85,11 @@ ssh ansible@<host> true                                 # acepta la nueva (comp�
 En `dev`, borra antes la máquina vieja en la consola de Tailscale. Si no, la nueva se registra como
 `<host>-1` y el inventario no la encuentra.
 
-Solo en `dev`: si ben-cor-mail01 o ben-coa-mail01 se registran como equipo nuevo, cambia su IP de
-Tailscale. Actualiza `correo_linux_windows_ips` (rol `correo_linux`, la IP de ben-cor-mail01) y
-`correo_linux_ip_tailscale` (rol `correo_windows`, la IP de ben-coa-mail01) antes del paso 5.
+Solo en `dev`: los roles de correo resuelven al aplicar la IP de Tailscale del otro servidor
+(`correo_linux_windows_ips` y `correo_linux_ip_tailscale`, #65). Si ben-cor-mail01 o ben-coa-mail01
+se registran como equipo nuevo, basta con volver a aplicar `correo_linux` y `correo_windows`. Si la
+máquina vieja sigue en la consola, el nombre corto resuelve a su IP: el correo de Córdoba se rechaza
+aunque la corrida pase.
 
 ### 4. Nube
 
@@ -125,6 +144,13 @@ Incluye LDAP (bind con StartTLS de `cn=idp` desde idp01), IdP (`.well-known` del
 `issuer`) y correo (25 y 587 STARTTLS de ben-coa-mail01, 25 de ben-cor-mail01), todo de solo lectura.
 Cada verificación también corre sola: `ansible-playbook pruebas/verificaciones/<servicio>.yml`. El
 envío de punta a punta lo prueba `pruebas/monitoreo-alerta.yml` (abajo).
+
+La verificación de LDAP oculta su salida porque lleva la contraseña. Para ver el error, repite el
+bind a mano en idp01 (pide la contraseña de `cn=idp`, `vault_ldap_bind_idp_password`):
+```
+LDAPTLS_CACERT=/opt/keycloak/certs/ldap-ca.crt ldapwhoami -ZZ -x -W \
+  -H ldap://<ip de la ficha de ldap01> -D cn=idp,ou=servicios,dc=litoralcafe,dc=mx
+```
 
 Para entrar con el navegador, la máquina desde donde se prueba tiene que resolver
 `sso.litoralcafe.mx`. En `dev` no está en DNS: agrega a su archivo `hosts` la IP de Tailscale de
