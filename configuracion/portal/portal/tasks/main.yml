@@ -80,6 +80,20 @@
   no_log: true
   notify: Reconstruir portal
 
+- name: Directorios de datos de Caddy (certificados)
+  ansible.builtin.file:
+    path: "{{ portal_dir }}/caddy/{{ item }}"
+    state: directory
+    mode: "0700"
+  loop: [data, config]
+
+- name: Configuración de Caddy (proxy inverso y HTTPS)
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ portal_dir }}/Caddyfile"
+    mode: "0644"
+  notify: Reconstruir portal
+
 - name: Definición de Compose
   ansible.builtin.template:
     src: compose.yaml.j2
@@ -119,3 +133,30 @@
   changed_when: false
   loop: [trazabilidad, tienda]
   when: portal_oidc | bool
+
+# Desde el nodo de control, como un visitante de internet: valida el certificado (Let's Encrypt
+# tarda unos segundos en emitirlo la primera vez) y que HTTP redirija a HTTPS.
+- name: Verificación — URL pública por HTTPS con certificado válido
+  when: portal_publico | bool
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Verificación — https://<nombre público>/salud responde ok
+      ansible.builtin.uri:
+        url: "https://{{ portal_fqdn_publico }}/salud"
+        validate_certs: true
+        return_content: true
+      register: portal_publico_salud
+      until: portal_publico_salud.status == 200 and portal_publico_salud.json.estado == 'ok'
+      retries: 30
+      delay: 5
+      changed_when: false
+
+    - name: Verificación — http://<nombre público>/ redirige a HTTPS
+      ansible.builtin.uri:
+        url: "http://{{ portal_fqdn_publico }}/"
+        follow_redirects: none
+        status_code: [301, 308]                # 308: la redirección automática de Caddy
+      register: portal_publico_http
+      failed_when: portal_publico_http.status not in [301, 308] or not portal_publico_http.location.startswith('https://' ~ portal_fqdn_publico)
+      changed_when: false

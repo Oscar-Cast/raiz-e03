@@ -3,7 +3,7 @@
 | Rol | Host | Qué hace |
 |---|---|---|
 | `trazabilidad_db/` | nube-db01 (10.20.2.10) | PostgreSQL 17 de Debian; base `trazabilidad`, usuario `portal` (`vault_db_password`); solo acepta conexiones `hostssl` desde los hosts del grupo `app` |
-| `portal/` | nube-app01 (10.20.1.10) | Docker + Compose; construye `contenedores/portal/` y lo publica en el puerto 80 |
+| `portal/` | nube-app01 (10.20.1.10) | Docker + Compose; construye `contenedores/portal/` y lo publica con Caddy: HTTPS a internet, HTTP 80 solo a Tailscale (ADR 0014) |
 
 La app (`contenedores/portal/`, FastAPI) crea su esquema al arrancar y carga datos de
 demostración si la base está vacía.
@@ -11,7 +11,8 @@ demostración si la base está vacía.
 ## Cómo se usa
 Solo por la tailnet (ADR 0002: sin IP pública):
 
-- `http://nube-app01/trazabilidad`: consulta de lotes para el importador.
+- **Pública:** `https://raiz-e03-trazabilidad.northcentralus.cloudapp.azure.com/trazabilidad` (certificado de Let's Encrypt, #73). Por HTTP a ese nombre redirige a HTTPS.
+- `http://nube-app01/trazabilidad`: consulta de lotes para el importador (por Tailscale).
 - `http://nube-app01/api/lotes/LC-HUA-2026-001`: lo mismo en JSON.
 - `http://nube-app01/tienda`: catálogo.
 - `http://nube-app01/salud`: estado de la app y de la base (para el monitoreo, U1).
@@ -61,7 +62,7 @@ compra. Usa Authorization Code con PKCE S256 y el secreto de cada cliente (`vaul
 - Como `ti` tiene MFA obligatorio, a quien sea de `ti` el IdP le pide el OTP.
 
 **Para probar desde el navegador** (laptop en la tailnet): agrega a tu archivo `hosts`
-`100.93.80.26  sso.litoralcafe.mx` (la IP de Tailscale de `hq-xal-idp01`) y acepta su certificado
+`<IP de Tailscale de hq-xal-idp01>  sso.litoralcafe.mx` (sácala con `tailscale ip -4 hq-xal-idp01`; cambia si se recrea la VM) y acepta su certificado
 autofirmado. Después abre `http://nube-app01/` → «Personal» o «Mi cuenta».
 
 ## Pendiente
