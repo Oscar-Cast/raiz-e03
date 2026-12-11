@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Administrado por Ansible (rol trazabilidad_db, #74). Respaldo de la base de trazabilidad.
+# 1) pg_dump -Fc a {{ trazabilidad_respaldo_dir }} (y comprueba que pg_restore lo lee)
+# 2) lo sube a Blob con la identidad administrada de la VM (sin llaves: el token vive en memoria y
+#    va en un archivo 0600, nunca en la línea de comandos)
+# 3) lo copia al NAS si hay recurso configurado
+# 4) deja la métrica raiz_respaldo_ultimo_exito_segundos para el monitoreo
+set -euo pipefail
+umask 077
+DIR={{ trazabilidad_respaldo_dir }}
+BASE={{ trazabilidad_db_nombre }}
+BLOB={{ trazabilidad_respaldo_blob_url }}
+NAS="{{ trazabilidad_respaldo_nas_recurso }}"
+TEXTFILE={{ trazabilidad_respaldo_textfile }}
+sello="$(date -u +%Y%m%dT%H%M%SZ)"
+archivo="$DIR/$BASE-$sello.dump"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+inicio=$(date +%s)
+
+metrica() {  # $1 = nombre, $2 = valor
+  [[ -d "$TEXTFILE" ]] || return 0
+  local f="$TEXTFILE/raiz_respaldo.prom"
+  touch "$f.tmp"; grep -v "^$1 " "$f" 2>/dev/null > "$f.tmp" || true
+  echo "$1 $2" >> "$f.tmp"; chmod 0644 "$f.tmp"; mv "$f.tmp" "$f"
+}
+
+echo "== pg_dump de $BASE"
+runuser -u postgres -- pg_dump -Fc "$BASE" > "$archivo.parcial"
+runuser -u postgres -- pg_restore --list < "$archivo.parcial" > /dev/null   # se puede leer
+mv "$archivo.parcial" "$archivo"
+tam=$(stat -c %s "$archivo")
+echo "   $archivo ($tam bytes)"
+
+echo "== Blob: $BLOB/$(basename "$archivo")"
+curl -fsS -H Metadata:true \
+  "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://storage.azure.com/" \
+  | python3 -c 'import json,sys; print("Authorization: Bearer " + json.load(sys.stdin)["access_token"])' > "$tmp/auth"
+curl -fsS -X PUT -T "$archivo" -H @"$tmp/auth" -H "x-ms-version: 2021-08-06" -H "x-ms-blob-type: BlockBlob" \
+  "$BLOB/$(basename "$archivo")" -o /dev/null
+echo "   subido"
+
+if [[ -n "$NAS" ]]; then
+  echo "== NAS: $NAS"
+  smbclient "$NAS" -A /etc/raiz-respaldo-nas.cred -m SMB3 -e -c "put \"$archivo\" \"$(basename "$archivo")\"" > /dev/null
+  echo "   copiado"
+fi
+
+# Locales: se quedan las {{ trazabilidad_respaldo_locales }} más recientes
+ls -1t "$DIR"/"$BASE"-*.dump | tail -n +$(( {{ trazabilidad_respaldo_locales }} + 1 )) | xargs -r rm -f
+
+metrica raiz_respaldo_ultimo_exito_segundos "$(date +%s)"
+metrica raiz_respaldo_bytes "$tam"
+metrica raiz_respaldo_duracion_segundos "$(( $(date +%s) - inicio ))"
+echo "OK: respaldo $(basename "$archivo") en $(( $(date +%s) - inicio )) s"

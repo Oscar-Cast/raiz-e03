@@ -25,6 +25,14 @@ nas_compartidos:
 nas_grupo_lectura: calidad-exportacion   # solo lectura de las evidencias de las tres plantas (ficha 4)
 nas_grupo_admin: ti                      # lectura y escritura en todo
 
+# Cuentas de Samba locales (sin directorio: ver README, "Cuentas"). Cada una es un usuario del
+# sistema sin shell ni inicio de sesión, en los grupos que dan acceso a los recursos.
+# nas-prueba demuestra el montaje desde Linux y Windows (pruebas/nas-montaje.yml).
+nas_usuarios_smb:
+  - usuario: nas-prueba
+    grupos: [planta-coatepec]
+    password: "{{ vault_nas_prueba_password }}"
+
 # --- Respaldos versionados con rsnapshot (instantáneas con enlaces duros)
 nas_respaldo_retencion:
   - { nivel: diario, cantidad: 7, calendario: "*-*-* 02:00:00" }

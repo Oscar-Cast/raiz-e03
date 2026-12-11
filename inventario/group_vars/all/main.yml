@@ -18,6 +18,11 @@ ldap_base_dn: dc=litoralcafe,dc=mx
 idp_realm: litoralcafe
 idp_clientes_oidc: [portal-trazabilidad, tienda, monitoreo, webmail]
 
+# Portal público (#73, ADR 0014): nombre DNS de la IP pública de nube-app01 en Azure. Debe coincidir
+# con domain_name_label y la región de aprovisionamiento/nube/main.tf. Vacío = sin publicación.
+nube_region: northcentralus
+portal_fqdn_publico: "raiz-{{ equipo }}-trazabilidad.{{ nube_region }}.cloudapp.azure.com"
+
 etiquetas_nube:
   proyecto: raiz
   equipo: "{{ equipo }}"
