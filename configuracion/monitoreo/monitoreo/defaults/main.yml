@@ -34,6 +34,7 @@ mon_servicios_web:
 mon_servicios_dns:
   - nombre: dns-interno
     host: hq-xal-srv01
+    # IP del contenedor 'servicio: dns' de hv_contenedores (rol proxmox): cambiarla allá y aquí
     servidor: "{{ '10.10.1.15' if entorno == 'final' else hostvars[groups['hipervisor'] | first].ansible_host }}"
     consulta: "{{ groups['monitoreo'] | first }}.{{ dominio_interno }}"
     respuesta: "{{ hostvars[groups['monitoreo'] | first].ip_ficha }}"

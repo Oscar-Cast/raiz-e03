@@ -12,9 +12,11 @@
   become: true
   gather_facts: false
   vars:
+    # Deben coincidir con el contenedor `servicio: dns` de hv_contenedores
+    # (configuracion/virtualizacion/proxmox/defaults/main.yml): vmid, nombre e IP de la ficha.
     vmid: 100
     zona: "{{ dominio_interno }}"
-    contenedor: [hq-xal-srv01, 10.10.1.15]   # el propio DNS (hv_contenedores del rol proxmox)
+    contenedor: [hq-xal-srv01, 10.10.1.15]   # el propio DNS
     hosts_ficha: "{{ groups['all'] | map('extract', hostvars) | selectattr('ip_ficha', 'defined') | list }}"
     esperados: >-
       {{ hosts_ficha | map(attribute='inventory_hostname')
@@ -37,7 +39,7 @@
 
         - name: "Consultar la zona {{ dominio_interno }} y un nombre de internet"
           ansible.builtin.shell: |
-            set -u
+            set -u -o pipefail
             consulta() { pct exec {{ vmid }} -- dig +short +tries=2 +time=5 @127.0.0.1 "$@"; }
             echo "unbound=$(pct exec {{ vmid }} -- systemctl is-active unbound)"
             mal=""

@@ -33,12 +33,14 @@
       check_mode: false
       when: not hv_dns_reenviadores
 
+    # Fuera quedan 127.* (el propio contenedor) y 100.100.100.100: si Proxmox le copiara el
+    # resolv.conf de un hv01 con MagicDNS, ese resolvedor solo existe dentro de la tailnet de hv01.
     - name: "DNS: a dónde se reenvían los nombres de internet ({{ ct.nombre }})"
       ansible.builtin.set_fact:
         hv_dns_reenviar_a: >-
           {{ hv_dns_reenviadores if hv_dns_reenviadores else
              (hv_dns_resolv.stdout | regex_findall('(?m)^nameserver\s+([0-9.]+)')
-              | reject('match', '^127\.') | list) }}
+              | reject('match', '^(127\.|100\.100\.100\.100$)') | list) }}
 
     - name: "DNS: hay al menos un resolvedor ({{ ct.nombre }})"
       ansible.builtin.assert:

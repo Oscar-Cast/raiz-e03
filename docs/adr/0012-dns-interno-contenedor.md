@@ -44,6 +44,16 @@ mismo rol `proxmox` que crea el contenedor:
   (`mon_servicios_dns`). Si falla 2 minutos, alerta **`DnsCaido`** (crítica).
 - **Verificación**: `pruebas/verificaciones/dns.yml` (dentro de `make verificar-servicios`).
 
+**Por qué un LXC cuenta como "servicio en contenedor".** Un contenedor LXC y uno de Docker o
+Podman usan los mismos mecanismos del kernel: namespaces (procesos, red, montajes, usuarios) y
+cgroups para limitar CPU y memoria. Comparten el kernel del anfitrión; no son una VM. La diferencia
+es de uso, no de aislamiento: LXC es un contenedor de sistema (arranca su propio init y se
+administra como un servidor pequeño) y Docker o Podman son contenedores de aplicación (un proceso
+por imagen). Para un servicio de infraestructura de larga vida, con su configuración y su IP de la
+ficha, el contenedor de sistema es lo natural, y además es el tipo que trae Proxmox, el hipervisor
+elegido (ADR 0005). En el proyecto hay de los dos tipos: Keycloak (idp01) y Grafana (mon01, ADR
+0013) corren en Podman.
+
 ## Alternativas consideradas
 - **Pasar una pieza del monitoreo a contenedor en mon01** (opción 2 del #75). Sumaba un contenedor
   sin aportar un servicio nuevo, y mon01 es una VM del orquestador.
