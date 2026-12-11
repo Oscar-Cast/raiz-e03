@@ -44,7 +44,7 @@
         - name: Anotar la falla
           ansible.builtin.set_fact:
             verificacion_fallas: >-
-              {{ verificacion_fallas | default([]) + ['IdP (' ~ groups['idp'] | first ~ ', ' ~ idp_host ~ '): '
+              {{ verificacion_fallas | default([]) + ['IdP (' ~ idp_inv ~ ', ' ~ idp_host ~ '): '
                  ~ ansible_failed_task.name ~ ' → ' ~ (ansible_failed_result.msg | default('falló'))] }}
 
         - name: Detener aquí si la verificación se corre sola

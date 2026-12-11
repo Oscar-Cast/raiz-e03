@@ -63,5 +63,5 @@
 
         - name: Detener aquí si la verificación se corre sola
           ansible.builtin.fail:
-            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+            msg: "{{ verificacion_fallas | last }}"
           when: not (verificar_todo | default(false) | bool)
