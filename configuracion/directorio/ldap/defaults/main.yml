@@ -23,13 +23,13 @@ ldap_usuarios:
   - { uid: turibe, nombre: Tomás, apellido: Uribe, ou: cordoba, titulo: "Jefe de planta, Córdoba" }
   # Equipo RAÍZ (operación de TI): entran a Grafana y Prometheus, que piden el grupo ti con OTP.
   # La contraseña la pone root con ldappasswd (runbook, paso 5b), como a las personas de la ficha.
-  - { uid: fatima, nombre: Fátima, apellido: Equipo RAÍZ, ou: xalapa, titulo: "Operación de TI (equipo RAÍZ)" }
-  - { uid: abdel, nombre: Abdel, apellido: Equipo RAÍZ, ou: xalapa, titulo: "Operación de TI (equipo RAÍZ)" }
+  - { uid: fpardinas, nombre: Fátima, apellido: Pardiñas, ou: xalapa, titulo: "Operación de TI (equipo RAÍZ)" }
+  - { uid: amendez, nombre: Abdel, apellido: Mendez, ou: xalapa, titulo: "Operación de TI (equipo RAÍZ)" }
 
 # Grupos (groupOfNames). Miembros por uid; un grupo sin miembros lleva ldap_marcador_grupo_dn
 # porque groupOfNames exige al menos un "member".
 ldap_grupos:
-  - { nombre: ti, descripcion: "Tecnologías de la información", miembros: [rsolis, fatima, abdel] }
+  - { nombre: ti, descripcion: "Tecnologías de la información", miembros: [rsolis, fpardinas, amendez] }
   - { nombre: calidad-exportacion, descripcion: "Calidad y Exportación: solo lectura a evidencias de las tres plantas", miembros: [] }
   - { nombre: planta-coatepec, descripcion: "Personal de la planta de Coatepec (BEN-COA)", miembros: [imendoza] }
   - { nombre: planta-huatusco, descripcion: "Personal de la planta de Huatusco (BEN-HUA)", miembros: [preyes] }
