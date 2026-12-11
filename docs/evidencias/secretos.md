@@ -9,13 +9,15 @@ de hq-xal-ctl01.
 | Fecha | Cabeza de `main` | Commits | Ramas | Hallazgos | Herramienta |
 |---|---|---|---|---|---|
 | 2026-12-11 | `48b8197` | 156 (120 + 36 merges) | 35 | **0** | gitleaks 8.16.0 (Debian) |
+| 2026-12-11 | `57e7765` | 168 | 36 | **0** | gitleaks 8.16.0 + `.gitleaks.toml` (regla `tailscale-authkey`) |
 
 **Control positivo.** En un repositorio desechable, fuera del proyecto, gitleaks detectó un token
 falso con formato de GitHub (`leaks found: 1`). El 0 de arriba no se debe a que la herramienta no
 detecte nada.
 
-**Búsqueda dirigida.** Además se buscaron en todo el historial las llaves de Tailscale
-(`tskey-*`) que se manejaron durante el proyecto: 0 apariciones. Esas llaves viven solo en el vault
+**Llaves de Tailscale.** Las reglas de omisión de gitleaks 8.16 no las reconocen (lo encontró la
+revisión del #99), así que `.gitleaks.toml` agrega la regla `tailscale-authkey` (`tskey-auth|api|client-…`).
+Con ella, el control positivo detecta también una authkey falsa, y en el historial hay 0. Esas llaves viven solo en el vault
 cifrado (`vault_tailscale_authkey`) o se escriben con `read -rs` en ctl01.
 
 **Cómo se mantiene.**

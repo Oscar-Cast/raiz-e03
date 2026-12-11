@@ -20,7 +20,7 @@ ramas="$(git for-each-ref --format='%(refname:short)' refs/heads refs/remotes | 
 echo "Historial: $commits commits en $ramas ramas (locales y remotas). Reporte: $base.json"
 
 rc=0
-gitleaks detect --source . --log-opts="--all -m" --redact --no-banner \
+gitleaks detect --config .gitleaks.toml --source . --log-opts="--all -m" --redact --no-banner \
   --report-format json --report-path "$base.json" 2>&1 | tee "$base.log" || rc=$?
 
 hallazgos="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$base.json" 2>/dev/null || echo "?")"
@@ -29,7 +29,12 @@ hallazgos="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))
   echo "cabeza=$(git rev-parse --short HEAD) herramienta=gitleaks $(dpkg-query -W -f='${Version}' gitleaks 2>/dev/null || echo '?')"
 } | tee -a "$base.log"
 
-if [[ "$hallazgos" == 0 && $rc == 0 ]]; then
+# gitleaks: 0 = sin hallazgos, 1 = hallazgos; cualquier otro código o un reporte ilegible es una
+# falla de la herramienta, no un hallazgo.
+if [[ $rc != 0 && $rc != 1 ]] || [[ "$hallazgos" == "?" ]]; then
+  echo "gitleaks FALLÓ (rc=$rc): revisa $base.log; esto no prueba nada sobre el historial."
+  exit 2
+elif [[ "$hallazgos" == 0 && $rc == 0 ]]; then
   echo "OK: sin secretos en el historial."
 else
   echo "HAY HALLAZGOS: revisa $base.json (valores ocultos). Un secreto real se rota y se quita del historial."
