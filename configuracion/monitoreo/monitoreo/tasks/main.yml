@@ -124,5 +124,8 @@
     enabled: true
   loop: [prometheus, prometheus-alertmanager, prometheus-blackbox-exporter]
 
-- name: Inicio de sesión (Apache + mod_auth_openidc delante de Prometheus)
+- name: Tablero (Grafana en Podman, ADR 0013)
+  ansible.builtin.import_tasks: grafana.yml
+
+- name: Inicio de sesión (Apache + mod_auth_openidc delante de Prometheus y Grafana)
   ansible.builtin.import_tasks: login.yml

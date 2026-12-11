@@ -73,3 +73,20 @@ mon_idp_ca: /etc/apache2/idp-ca.crt
 mon_oidc_renovar_s: 240
 mon_sesion_inactiva_s: 1800              # 30 min sin usarla
 mon_sesion_max_s: 28800                  # 8 h como máximo
+
+# Tablero (ADR 0013, #94): Grafana OSS en Podman con versión fija, como Keycloak en idp01. Escucha
+# solo en 127.0.0.1 y se entra por Apache en {{ mon_web_url }}/grafana/ con el mismo inicio de sesión
+# (auth.proxy: Grafana toma el usuario del encabezado que pone Apache). Fuente de datos y tablero se
+# provisionan desde el rol: nada se configura en la interfaz.
+mon_grafana_imagen: docker.io/grafana/grafana-oss:13.0.2
+mon_grafana_escucha: 127.0.0.1:3000
+mon_grafana_ruta: /grafana               # subruta en Apache (Prometheus sigue en /)
+mon_grafana_memoria: 300m                # tope del contenedor (mon01 tiene 1 GB)
+mon_grafana_uid: 472                     # usuario de la imagen oficial
+mon_grafana_etc: /etc/raiz-grafana       # entorno, provisión y tableros (de este rol)
+mon_grafana_datos: /var/lib/raiz-grafana # base SQLite de Grafana (usuarios y preferencias)
+# Cuenta de administración local: sin formulario ni basic auth, solo se usa desde mon01 (verificación).
+# Su clave se genera una vez en mon01 y no va en el repo. El nombre no existe en el LDAP.
+mon_grafana_admin: raiz-grafana-local
+mon_grafana_admin_clave: "{{ mon_grafana_etc }}/admin.clave"
+mon_grafana_tablero_uid: raiz-estado
