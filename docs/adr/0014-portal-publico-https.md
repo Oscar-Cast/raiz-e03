@@ -25,7 +25,7 @@ que no podemos publicar `trazabilidad.litoralcafe.mx` con un certificado válido
   - Cualquier otro origen recibe un 301 a HTTPS.
   - Los certificados viven en `/opt/portal/caddy/data`.
 - **Verificación**: el rol comprueba desde ctl01, como un visitante de internet, que
-  `https://<nombre>/salud` responde con un certificado válido y que `http://` redirige a HTTPS.
+  `https://<nombre>/salud` responde con un certificado válido y que `http://` redirige a HTTPS (308).
 
 ```
 Internet ──443/80──▶ NSG (solo → 10.20.1.10) ──▶ nube-app01: Caddy ──▶ portal:8080 ──5432──▶ nube-db01
