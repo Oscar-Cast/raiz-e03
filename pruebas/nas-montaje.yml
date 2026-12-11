@@ -86,14 +86,15 @@
           ansible.builtin.command: umount {{ nas_punto }}
           changed_when: true
 
-        # command: se espera que falle, y el módulo mount dejaría la entrada en /etc/fstab
+        # command: se espera que falle, y el módulo mount dejaría la entrada en /etc/fstab.
+        # Solo vale la negativa por permisos (mount error(13)); una falla de red no demuestra nada.
         - name: Con la misma cuenta, el recurso de otra planta debe negarse  # noqa: command-instead-of-module
           ansible.builtin.command: >-
             mount -t cifs //{{ nas_destino }}/{{ nas_recurso_ajeno }} {{ nas_punto }}
             -o credentials={{ nas_credenciales }},vers=3.1.1,seal,noperm
           register: nas_ajeno
           changed_when: false
-          failed_when: nas_ajeno.rc == 0
+          failed_when: nas_ajeno.rc == 0 or 'Permission denied' not in (nas_ajeno.stderr ~ nas_ajeno.stdout)
 
       always:
         - name: Desmontar si quedó montado
@@ -122,24 +123,26 @@
   gather_facts: false
   vars: *comunes
   tasks:
-    - name: Datos del archivo en el NAS
-      ansible.builtin.stat:
-        path: /srv/nas/compartidos/{{ nas_recurso }}/{{ nas_archivo }}
-      register: nas_en_arreglo
+    - name: Comprobar el archivo en el arreglo
+      block:
+        - name: Datos del archivo en el NAS
+          ansible.builtin.stat:
+            path: /srv/nas/compartidos/{{ nas_recurso }}/{{ nas_archivo }}
+          register: nas_en_arreglo
 
-    - name: Existe y pertenece al grupo de la planta
-      ansible.builtin.assert:
-        that:
-          - nas_en_arreglo.stat.exists
-          - nas_en_arreglo.stat.gr_name == 'planta-' ~ nas_recurso
-          - nas_en_arreglo.stat.pw_name == nas_usuario
-        fail_msg: "En el NAS: {{ nas_en_arreglo.stat | default({}) }}"
-        quiet: true
-
-    - name: Borrar el archivo de prueba
-      ansible.builtin.file:
-        path: /srv/nas/compartidos/{{ nas_recurso }}/{{ nas_archivo }}
-        state: absent
+        - name: Existe y pertenece al grupo de la planta
+          ansible.builtin.assert:
+            that:
+              - nas_en_arreglo.stat.exists
+              - nas_en_arreglo.stat.gr_name == 'planta-' ~ nas_recurso
+              - nas_en_arreglo.stat.pw_name == nas_usuario
+            fail_msg: "En el NAS: {{ nas_en_arreglo.stat | default({}) }}"
+            quiet: true
+      always:
+        - name: Borrar el archivo de prueba (también si la comprobación falla)
+          ansible.builtin.file:
+            path: /srv/nas/compartidos/{{ nas_recurso }}/{{ nas_archivo }}
+            state: absent
 
     - name: Resultado
       ansible.builtin.debug:

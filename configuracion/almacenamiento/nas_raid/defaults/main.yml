@@ -23,6 +23,7 @@ nas_compartidos:
   - { nombre: huatusco, grupo: planta-huatusco }
   - { nombre: cordoba, grupo: planta-cordoba }
 nas_grupo_lectura: calidad-exportacion   # solo lectura de las evidencias de las tres plantas (ficha 4)
+nas_grupo_admin: ti                      # lectura y escritura en todo
 
 # Cuentas de Samba locales (sin directorio: ver README, "Cuentas"). Cada una es un usuario del
 # sistema sin shell ni inicio de sesión, en los grupos que dan acceso a los recursos.
@@ -31,7 +32,6 @@ nas_usuarios_smb:
   - usuario: nas-prueba
     grupos: [planta-coatepec]
     password: "{{ vault_nas_prueba_password }}"
-nas_grupo_admin: ti                      # lectura y escritura en todo
 
 # --- Respaldos versionados con rsnapshot (instantáneas con enlaces duros)
 nas_respaldo_retencion:

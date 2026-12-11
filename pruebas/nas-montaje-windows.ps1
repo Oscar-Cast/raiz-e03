@@ -8,11 +8,15 @@
   Windows (ben-cor-*; ahí Tailscale no da DNS, así que pasa -Servidor con la IP de Tailscale o la
   de la ficha). La contraseña es vault_nas_prueba_password: en $env:NAS_CLAVE o se pide sin eco.
   Es la contraparte Windows de pruebas/nas-montaje.yml (cliente Linux).
+  En el entorno lan el nombre ben-coa-nas01 no resuelve (solo existe en MagicDNS): pasa siempre
+  -Servidor con la ip_ficha del NAS (inventario/hosts.yml).
 
 .EXAMPLE
   .\pruebas\nas-montaje-windows.ps1                       # en una laptop con MagicDNS
 .EXAMPLE
   .\pruebas\nas-montaje-windows.ps1 -Servidor 100.x.y.z   # en una VM Windows sin MagicDNS
+.EXAMPLE
+  .\pruebas\nas-montaje-windows.ps1 -Servidor 10.10.17.12 # entorno lan: ip_ficha del NAS
 #>
 [CmdletBinding()]
 param(

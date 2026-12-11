@@ -12,6 +12,11 @@
 - name: Recursos compartidos por planta
   ansible.builtin.import_tasks: compartidos.yml
 
+# En una VM nueva Samba sigue con el smb.conf de Debian (map to guest = bad user) hasta que corre
+# el handler: la comparación de claves de usuarios.yml entraría como invitado y la daría por buena.
+- name: Reiniciar Samba con el smb.conf del rol antes de comprobar las cuentas
+  ansible.builtin.meta: flush_handlers
+
 - name: Cuentas de Samba
   ansible.builtin.import_tasks: usuarios.yml
 

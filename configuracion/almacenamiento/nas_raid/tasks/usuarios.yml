@@ -15,32 +15,34 @@
   loop_control:
     label: "{{ item.usuario }}"
 
+#
+# La clave entra por stdin, nunca por la línea de comandos ni por `environment:` (Ansible pone esas
+# variables como prefijo del comando remoto: se verían en `ps` y en el journal de sudo). printf es
+# interno del shell, así que tampoco aparece como proceso.
+
+# check_mode: false porque solo lee, y la tarea siguiente necesita item.rc también con --check.
 - name: ¿La contraseña de Samba de cada cuenta coincide con la del vault?
   ansible.builtin.shell: |
     set -eu
+    IFS= read -r NAS_CLAVE
     f=$(mktemp); trap 'rm -f "$f"' EXIT
-    printf 'username=%s\npassword=%s\n' "$NAS_USUARIO" "$NAS_CLAVE" > "$f"
+    printf 'username=%s\npassword=%s\n' {{ item.usuario | quote }} "$NAS_CLAVE" > "$f"
     smbclient --authentication-file="$f" --max-protocol=SMB3 -L localhost >/dev/null 2>&1
-  environment:
-    NAS_USUARIO: "{{ item.usuario }}"
-    NAS_CLAVE: "{{ item.password }}"
+  args:
+    stdin: "{{ item.password }}"
   loop: "{{ nas_usuarios_smb }}"
   loop_control:
     label: "{{ item.usuario }}"
   register: nas_smb_sesion
   changed_when: false
   failed_when: false
+  check_mode: false
   no_log: true
 
 - name: Poner la contraseña de Samba donde no coincide
-  ansible.builtin.shell: |
-    set -euo pipefail
-    printf '%s\n%s\n' "$NAS_CLAVE" "$NAS_CLAVE" | smbpasswd -a -s "$NAS_USUARIO" >/dev/null
-  args:
-    executable: /bin/bash
-  environment:
-    NAS_USUARIO: "{{ item.item.usuario }}"
-    NAS_CLAVE: "{{ item.item.password }}"
+  ansible.builtin.command:
+    cmd: smbpasswd -a -s {{ item.item.usuario | quote }}
+    stdin: "{{ item.item.password }}\n{{ item.item.password }}"
   loop: "{{ nas_smb_sesion.results }}"
   when: item.rc != 0
   changed_when: true

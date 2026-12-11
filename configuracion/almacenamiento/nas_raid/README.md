@@ -43,7 +43,9 @@ En otro hipervisor los nombres `by-path` cambian: revisa `ls -l /dev/disk/by-pat
 
 ## Secretos
 `vault_nas_prueba_password`: contraseña de Samba de `nas-prueba`. Nunca se imprime: las tareas que
-la usan llevan `no_log` y la pasan por variable de entorno, no en la línea de comandos.
+la usan llevan `no_log` y la pasan por stdin (`stdin:` del módulo), nunca en la línea de comandos ni
+con `environment:`, que Ansible pone como prefijo del comando remoto (visible en `ps` y en el
+journal de sudo del NAS).
 
 ## Cuentas: locales y no del directorio
 Las cuentas de Samba son locales del NAS. Autenticar contra LDAP o AD (`ldapsam` o unir el NAS al
@@ -64,7 +66,10 @@ Cliente Windows (laptop del equipo o VM Windows), con la clave en `$env:NAS_CLAV
 ```
 .\pruebas\nas-montaje-windows.ps1                       # con MagicDNS
 .\pruebas\nas-montaje-windows.ps1 -Servidor <ip>        # VM Windows sin DNS de Tailscale
+.\pruebas\nas-montaje-windows.ps1 -Servidor 10.10.17.12 # entorno lan: ip_ficha del NAS
 ```
+En `lan` el nombre `ben-coa-nas01` no resuelve (solo existe en MagicDNS): pasa siempre `-Servidor`
+con la `ip_ficha` del NAS (`inventario/hosts.yml`).
 Las dos pruebas montan `coatepec` como `nas-prueba`, escriben y leen un archivo, comprueban que
 `huatusco` se niega y dejan todo como estaba.
 (Agrega `-e entorno=dev --vault-password-file .vault_pass` si trabajas por Tailscale.)
