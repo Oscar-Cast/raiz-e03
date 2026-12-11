@@ -6,6 +6,8 @@ Agrega `-e entorno=dev --vault-password-file .vault_pass` cuando trabajes por Ta
 |---|---|---|
 | `nas-restauracion.yml` | U4: un archivo respaldado se restaura idéntico (SHA-256) | `ansible-playbook pruebas/nas-restauracion.yml` |
 | `nas-falla-disco.yml` | U4: con un disco fallido el arreglo sigue en línea, se reconstruye solo y el disco se reincorpora | `ansible-playbook pruebas/nas-falla-disco.yml` |
+| `nas-montaje.yml` | U4: un cliente Linux (ben-coa-srv01) monta el NAS por SMB 3.1.1 cifrado como `nas-prueba`, escribe y lee; el archivo queda en el RAID con el grupo de la planta; otro recurso se niega | `ansible-playbook pruebas/nas-montaje.yml` |
+| `nas-montaje-windows.ps1` | U4: lo mismo desde un cliente Windows (laptop o VM), sin dejar conexiones abiertas | `.\pruebas\nas-montaje-windows.ps1 [-Servidor <ip>]` (clave en `$env:NAS_CLAVE`) |
 | `hv-contenedor.yml` | U6: el contenedor de prueba que crea el rol `proxmox` corre Debian 13, arrancó sin fallas y sale a internet por HTTP | `ansible-playbook pruebas/hv-contenedor.yml` |
 | `verificaciones/dns.yml` | U6: el DNS interno del contenedor hq-xal-srv01 resuelve cada host del inventario a su IP de la ficha (A y PTR), da NXDOMAIN a lo inexistente, resuelve internet, y Prometheus lo sondea bien desde mon01 | `ansible-playbook pruebas/verificaciones/dns.yml` |
 | `monitoreo-alerta.yml` | U1: los 12 hosts del inventario aparecen solos; al apagar la VM `victima` llega `HostCaido` y se resuelve al encenderla | `ansible-playbook pruebas/monitoreo-alerta.yml -e victima=ben-coa-srv01` |
