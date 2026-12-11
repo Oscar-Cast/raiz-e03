@@ -20,6 +20,7 @@ identidad para el IdP, el correo y el portal. Lo que consumen los demás está e
    temporales}`, `ou=grupos` (`groupOfNames`: `ti`, `calidad-exportacion`, `planta-<sitio>`),
    `ou=servicios`.
 4. Usuarios semilla (`inetOrgPerson` + `shadowAccount`): `rsolis`, `imendoza`, `preyes`, `turibe`.
+   Más las cuentas de TI del equipo (`fatima`, `abdel`, grupo `ti`) para operar Grafana y Prometheus.
 5. Cuentas de servicio de solo lectura en `ou=servicios` (`cn=idp`), con la contraseña del vault
    fijada por root con un archivo temporal que se borra siempre.
 6. Temporales `tmp-*`: `pwdEndTime` (y `shadowExpire` para PAM) al 1 de marzo de la temporada. Se
@@ -31,7 +32,7 @@ identidad para el IdP, el correo y el portal. Lo que consumen los demás está e
 ## Variables principales
 | Variable | Por omisión |
 |---|---|
-| `ldap_usuarios` | los cuatro jefes de la ficha |
+| `ldap_usuarios` | los cuatro jefes de la ficha y las cuentas de TI del equipo (`fatima`, `abdel`) |
 | `ldap_grupos` | cinco grupos; `calidad-exportacion` lleva `cn=sin-miembros,ou=servicios` como marcador |
 | `ldap_servicios` | `idp` (Keycloak) |
 | `ldap_usuarios_baja` | `[]` |
