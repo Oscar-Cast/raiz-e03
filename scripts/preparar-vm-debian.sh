@@ -8,13 +8,20 @@
 #
 #   MODO TAILSCALE (cada quien en su casa):
 #     export TS_AUTHKEY='tskey-auth-...'
-#     bash preparar-vm-debian.sh <nombre-host> <usuario-github-orquestador> [otros-usuarios-github...]
+#     IP_FICHA=10.10.17.12 bash preparar-vm-debian.sh <nombre-host> <usuario-github-orquestador> [otros...]
 #
 # Ejemplo:
-#   bash preparar-vm-debian.sh ben-coa-nas01 usuario-orquestador usuario-abdel
+#   IP_FICHA=10.10.17.12 bash preparar-vm-debian.sh ben-coa-nas01 usuario-orquestador usuario-abdel
 #
 # Qué hace: nombre de host, usuario "ansible" con sudo sin contraseña y las llaves SSH públicas
-# de los usuarios de GitHub indicados, y une la VM a la tailnet con la etiqueta tag:raiz.
+# de los usuarios de GitHub indicados, la IP de la ficha en el adaptador puente (si se da IP_FICHA)
+# y, en modo Tailscale, une la VM a la tailnet con la etiqueta tag:raiz.
+#
+# IP_FICHA también hace falta en modo Tailscale: los roles la usan en todos los entornos (p. ej. el
+# rol ldap verifica binds en ldap://<ip_ficha>). Sin ella, make aplicar falla (#69).
+# Se puede ejecutar otra vez sin daño: si la VM ya está en la tailnet, no pide la llave.
+# MODO=prueba: ni IP de la ficha ni Tailscale (VMs de prueba con nombre fuera del inventario).
+# La usa aprovisionamiento/virtualbox/crear-vm.ps1 para preparar las VMs sin entrar a ellas.
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root (su -)"; exit 1; fi
@@ -28,10 +35,30 @@ if ! [[ "$NOMBRE" =~ ^(hq-xal|ben-coa|ben-hua|ben-cor|nube)-(srv|hv|mon|mail|nas
   echo "El nombre '$NOMBRE' no sigue la convención <sitio>-<funcion><nn> de la ficha"; exit 1
 fi
 MODO="${MODO:-tailscale}"
-if [[ "$MODO" == lan ]]; then
+case "$MODO" in lan|tailscale|dev|prueba) ;; *) echo "MODO debe ser lan, tailscale/dev o prueba"; exit 1;; esac
+# TS_AUTHKEY_STDIN=1 : la llave llega por la entrada estándar (así no queda en la línea de comandos
+# ni en un archivo). Se toma la primera línea que empiece con "tskey-"; las demás (p. ej. la
+# contraseña que consume sudo -S) se ignoran.
+if [[ "${TS_AUTHKEY_STDIN:-}" == 1 ]]; then
+  TS_AUTHKEY=""
+  while IFS= read -r linea; do
+    linea="${linea%$'\r'}"
+    [[ "$linea" == tskey-* ]] && { TS_AUTHKEY="$linea"; break; }
+  done
+  [[ -n "$TS_AUTHKEY" ]] || unset TS_AUTHKEY
+fi
+if [[ "$MODO" == prueba ]]; then
+  # Modo prueba (nombre fuera del inventario): sin IP de la ficha ni Tailscale, para no chocar
+  # con la VM real del equipo (contrato común en #80).
+  unset IP_FICHA TS_AUTHKEY
+elif [[ "$MODO" == lan ]]; then
   : "${IP_FICHA:?Define IP_FICHA con la IP de la ficha para este host (ver inventario/hosts.yml)}"
 else
-  : "${TS_AUTHKEY:?Define TS_AUTHKEY con la llave de Tailscale, o usa MODO=lan}"
+  [[ -n "${IP_FICHA:-}" ]] || echo "AVISO: sin IP_FICHA la VM no tendrá su IP de la ficha y make aplicar puede fallar (#69)"
+  # Ya unida a la tailnet: no hace falta la llave
+  if ! tailscale status >/dev/null 2>&1; then
+    : "${TS_AUTHKEY:?Define TS_AUTHKEY con la llave de Tailscale, o usa MODO=lan}"
+  fi
 fi
 
 echo "==> Paquetes base"
@@ -59,7 +86,7 @@ chown ansible:ansible /home/ansible/.ssh/authorized_keys
 chmod 600 /home/ansible/.ssh/authorized_keys
 [[ -s /home/ansible/.ssh/authorized_keys ]] || { echo "No se descargó ninguna llave"; exit 1; }
 
-if [[ "$MODO" == lan ]]; then
+if [[ -n "${IP_FICHA:-}" ]]; then
   echo "==> IP de la ficha en el adaptador puente"
   # El segundo adaptador Ethernet (el primero es NAT con internet)
   IFACE="${IFACE:-$(ls /sys/class/net | grep -E '^(en|eth)' | sort | sed -n 2p)}"
@@ -100,14 +127,19 @@ iface $IFACE inet static
 EOF2
   ifdown "$IFACE" 2>/dev/null || true
   ifup "$IFACE"
-  systemctl enable --now ssh
-  echo; echo "Listo. $NOMBRE responde en $IP_FICHA ($IFACE)."
-else
+  echo "    $NOMBRE responde en $IP_FICHA ($IFACE)."
+fi
+
+if [[ "$MODO" == tailscale || "$MODO" == dev ]]; then
   echo "==> Tailscale"
   command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
-  tailscale up --authkey="$TS_AUTHKEY" --hostname="$NOMBRE" --advertise-tags=tag:raiz
+  if tailscale status >/dev/null 2>&1; then
+    echo "    ya está en la tailnet; no se vuelve a unir"
+  else
+    tailscale up --authkey="$TS_AUTHKEY" --hostname="$NOMBRE" --advertise-tags=tag:raiz
+  fi
   unset TS_AUTHKEY
-  systemctl enable --now ssh
-  echo; echo "Listo. IP de Tailscale: $(tailscale ip -4)"
+  echo "    IP de Tailscale: $(tailscale ip -4)"
 fi
-echo "Avisa en el issue de arranque que '$NOMBRE' está lista."
+systemctl enable --now ssh
+echo; echo "Listo: $NOMBRE preparada."

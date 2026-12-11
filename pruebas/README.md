@@ -15,6 +15,20 @@ Agrega `-e entorno=dev --vault-password-file .vault_pass` cuando trabajes por Ta
 | `verificar.yml` | U8: verificación funcional de cada servicio después de una reconstrucción (también corre cada una sola: `verificaciones/<servicio>.yml`) | `ansible-playbook pruebas/verificar.yml` |
 | `hv-repos-desde-cero.yml` | U6/U8: en un Proxmox recién instalado `apt update` falla con 401 y `proxmox_repos` lo corrige antes de `comun` | `ansible-playbook pruebas/hv-repos-desde-cero.yml` |
 
+## Verificar solo una parte (`--limit`)
+
+Para el video por sedes o el simulacro (#90, `make crear LIMITE=...` del #89):
+`ansible-playbook pruebas/verificar.yml --limit 'hq_xal:ben_coa:nube:localhost'` (con `localhost`:
+ahí corren AD, IdP, correo, portal y el resumen). Lo que queda fuera del límite no se prueba y no
+cuenta como falla:
+
+- los plays de hosts fuera del límite los salta Ansible;
+- AD, IdP, correo y portal corren en `localhost` y anotan como **omitida** la sonda de un host de fuera;
+- el monitoreo solo exige que estén arriba los hosts del límite; los caídos de fuera se anotan como omitidos.
+
+El resumen termina con `OK: pasó todo lo que está dentro del límite (límite: …; hosts sin verificar:
+…; omitidas: …)`. Sin `--limit` todo funciona igual que antes.
+
 ## Pruebas de carga (U2)
 
 `carga/carga.py` es el generador (solo biblioteca estándar de Python: corre en ctl01 sin instalar
