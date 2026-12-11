@@ -45,7 +45,7 @@
 
         - name: "La cuenta cn=idp lee personas y grupos"
           ansible.builtin.command:
-            argv: [ldapsearch, -ZZ, -LLL, -x, -o, nettimeout=10, -H, "{{ ldap_url }}", -D, "{{ ldap_bind_dn }}",
+            argv: [ldapsearch, -ZZ, -LLL, -x, -o, nettimeout=10, -o, ldif-wrap=no, -H, "{{ ldap_url }}", -D, "{{ ldap_bind_dn }}",
                    -y, /dev/stdin, -b, "{{ ldap_base_dn }}", "(|(objectClass=inetOrgPerson)(objectClass=groupOfNames))", dn]
             stdin: "{{ vault_ldap_bind_idp_password }}"
             stdin_add_newline: false
