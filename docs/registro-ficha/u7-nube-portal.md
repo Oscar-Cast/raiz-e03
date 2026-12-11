@@ -17,3 +17,6 @@ Dueño: orquestador. Ver las reglas en [`../registro-ficha.md`](../registro-fich
 | Nombre público del portal | `raiz-e03-trazabilidad.northcentralus.cloudapp.azure.com` (etiqueta DNS de Azure) | No controlamos `litoralcafe.mx`; certificado de Let's Encrypt (#73) |
 | Reglas de NSG del portal | `permitir-portal-https` (100, 443) y `permitir-portal-http` (110, 80), desde `Internet` solo a 10.20.1.10 | Reglas de red mínimas (#73); 80 solo para ACME y redirección |
 | Proxy inverso | Caddy `2.11.9` en el Compose del portal, `/opt/portal/caddy/` | HTTPS y certificados (ADR 0014) |
+| Cuenta de almacenamiento de respaldos | `raize03nuberesp` (StorageV2, LRS, privada, sin llaves compartidas), contenedor `trazabilidad` | Respaldo a almacenamiento de objetos (#74, ADR 0015); los nombres de cuenta no admiten guiones |
+| Identidad administrada de db01 | `raiz-e03-nube-db01-id` (Storage Blob Data Contributor solo en el contenedor `trazabilidad`) | Sube los respaldos sin llaves ni contraseñas (#74) |
+| Respaldo de la base | `/var/backups/trazabilidad` en nube-db01 (7 copias), timer `raiz-respaldo.timer` 01:30 diario, Blob 30 días | ADR 0015 |
