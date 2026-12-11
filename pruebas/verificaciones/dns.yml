@@ -22,6 +22,19 @@
   tasks:
     - name: Verificar DNS interno
       block:
+        # Sin esto, si hv01 no responde el rescue no se ejecuta (un host inalcanzable no es una
+        # falla) y el resumen de verificar.yml diría OK.
+        - name: "Comprobar si hv01 responde"
+          ansible.builtin.ping:
+          ignore_unreachable: true
+          register: alcanzable
+
+        - name: "La VM hv01 responde por SSH"
+          ansible.builtin.assert:
+            that: not (alcanzable.unreachable | default(false))
+            fail_msg: "{{ inventory_hostname }} no responde: {{ alcanzable.msg | default('inalcanzable') }}"
+            quiet: true
+
         - name: "Consultar la zona {{ dominio_interno }} y un nombre de internet"
           ansible.builtin.shell: |
             set -u
@@ -66,8 +79,17 @@
   gather_facts: false
   vars:
     prom: http://127.0.0.1:9090
+    dns_inv: "{{ groups['hipervisor'] | first }}"
+    en_limite: "{{ query('inventory_hostnames', ansible_limit | default('all')) }}"
   tasks:
+    # Con --limit (#90): si hv01 queda fuera, su sondeo no se exige (se anota como omitido)
+    - name: "Fuera del límite: el sondeo del DNS no se exige"
+      ansible.builtin.set_fact:
+        verificacion_omitidas: "{{ verificacion_omitidas | default([]) + ['DNS (monitoreo, ' ~ dns_inv ~ ')'] }}"
+      when: dns_inv not in en_limite
+
     - name: Verificar que Prometheus sondea el DNS
+      when: dns_inv in en_limite
       block:
         # Recién aplicado el monitoreo puede faltar el primer sondeo (cada 30 s)
         - name: "Último sondeo del DNS interno desde mon01"
