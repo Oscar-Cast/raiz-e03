@@ -104,3 +104,15 @@ groups:
           resumen: "{{ $labels.servicio }} no está sano en {{ $labels.instance }}"
           descripcion: "El endpoint de salud de {{ $labels.servicio }} no respondió 2xx o reportó una dependencia caída."
 {% endraw %}
+
+      # U6: el DNS interno (contenedor hq-xal-srv01) no responde o da una IP distinta a la del inventario
+      - alert: DnsCaido
+        expr: probe_success{job=~"dns_.*"} == 0
+        for: {{ mon_caido_tras }}
+        labels:
+          severidad: critica
+        annotations:
+{% raw %}
+          resumen: "{{ $labels.servicio }} no resuelve en {{ $labels.instance }}"
+          descripcion: "{{ $labels.servicio }} no respondió o no dio la IP del inventario para el nombre de prueba."
+{% endraw %}

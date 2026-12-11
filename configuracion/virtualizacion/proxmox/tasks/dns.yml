@@ -1,0 +1,130 @@
+---
+# DNS interno (issue #75, ADR 0012): unbound dentro del contenedor `ct` con la zona
+# int.litoralcafe.mx generada desde el inventario. Todo se hace desde el hipervisor con `pct`
+# (exec/push): el contenedor no necesita entrada en el inventario ni SSH propio, y si se destruye
+# el rol lo vuelve a crear (contenedor.yml) y a configurar aquí.
+#
+# Los archivos se generan primero en el hipervisor (hv_dns_archivos) y se empujan al contenedor
+# solo si su SHA-256 no coincide: así la segunda corrida da changed=0.
+- name: "DNS: ¿existe el contenedor? ({{ ct.nombre }})"
+  ansible.builtin.command: pct status {{ ct.vmid }}
+  register: hv_dns_ct
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Con --check en un hipervisor nuevo el contenedor todavía no existe: no hay nada que comparar.
+- name: "DNS: configurar ({{ ct.nombre }})"
+  when: hv_dns_ct.rc == 0 or not ansible_check_mode
+  block:
+    - name: "DNS: carpeta de archivos en el hipervisor ({{ ct.nombre }})"
+      ansible.builtin.file:
+        path: "{{ hv_dns_archivos }}/ct{{ ct.vmid }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # Antes de instalar unbound: su resolv.conf es el que dio el DHCP (nunca apunta a sí mismo)
+    - name: "DNS: resolvedores que recibe el contenedor ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- cat /etc/resolv.conf
+      register: hv_dns_resolv
+      changed_when: false
+      check_mode: false
+      when: not hv_dns_reenviadores
+
+    # Fuera quedan 127.* (el propio contenedor) y 100.100.100.100: si Proxmox le copiara el
+    # resolv.conf de un hv01 con MagicDNS, ese resolvedor solo existe dentro de la tailnet de hv01.
+    - name: "DNS: a dónde se reenvían los nombres de internet ({{ ct.nombre }})"
+      ansible.builtin.set_fact:
+        hv_dns_reenviar_a: >-
+          {{ hv_dns_reenviadores if hv_dns_reenviadores else
+             (hv_dns_resolv.stdout | regex_findall('(?m)^nameserver\s+([0-9.]+)')
+              | reject('match', '^(127\.|100\.100\.100\.100$)') | list) }}
+
+    - name: "DNS: hay al menos un resolvedor ({{ ct.nombre }})"
+      ansible.builtin.assert:
+        that: hv_dns_reenviar_a | length > 0
+        fail_msg: >-
+          {{ ct.nombre }} no recibió resolvedores por DHCP; define hv_dns_reenviadores.
+        quiet: true
+
+    - name: "DNS: configuración de unbound (zona interna desde el inventario) ({{ ct.nombre }})"
+      ansible.builtin.template:
+        src: unbound-raiz.conf.j2
+        dest: "{{ hv_dns_archivos }}/ct{{ ct.vmid }}/raiz.conf"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: "DNS: ¿unbound y dig instalados? ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- dpkg-query -W -f '${Status}\n' unbound bind9-dnsutils
+      register: hv_dns_paquetes
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: "DNS: instalar unbound y dig ({{ ct.nombre }})"
+      when: hv_dns_paquetes.stdout_lines | select('search', 'install ok installed') | list | length < 2
+      block:
+        # Recién creado o encendido, el contenedor tarda unos segundos en tener red (DHCP)
+        - name: "DNS: esperar a que el contenedor resuelva nombres ({{ ct.nombre }})"
+          ansible.builtin.command: >-
+            pct exec {{ ct.vmid }} -- sh -c
+            'for i in $(seq 30); do getent hosts deb.debian.org >/dev/null && exit 0; sleep 2; done; exit 1'
+          changed_when: false
+
+        - name: "DNS: apt install unbound bind9-dnsutils ({{ ct.nombre }})"
+          ansible.builtin.command: >-
+            pct exec {{ ct.vmid }} -- env DEBIAN_FRONTEND=noninteractive sh -c
+            'apt-get update -q && apt-get install -y -q unbound bind9-dnsutils'
+          changed_when: true
+
+    - name: "DNS: huella de la configuración en el hipervisor ({{ ct.nombre }})"
+      ansible.builtin.stat:
+        path: "{{ hv_dns_archivos }}/ct{{ ct.vmid }}/raiz.conf"
+        checksum_algorithm: sha256
+      register: hv_dns_local
+
+    - name: "DNS: huella de la configuración dentro del contenedor ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- sha256sum /etc/unbound/unbound.conf.d/raiz.conf
+      register: hv_dns_dentro
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: "DNS: copiar la configuración al contenedor ({{ ct.nombre }})"
+      ansible.builtin.command: >-
+        pct push {{ ct.vmid }} {{ hv_dns_archivos }}/ct{{ ct.vmid }}/raiz.conf
+        /etc/unbound/unbound.conf.d/raiz.conf --perms 0644
+      when: (hv_dns_local.stat.checksum | default('sin-archivo')) not in hv_dns_dentro.stdout
+      register: hv_dns_copia
+      changed_when: true
+
+    - name: "DNS: la configuración es válida ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- unbound-checkconf
+      changed_when: false
+      check_mode: false
+      when: not ansible_check_mode or hv_dns_paquetes.stdout_lines | select('search', 'install ok installed') | list | length == 2
+
+    # No es handler: el reinicio va dentro del contenedor del ciclo (ct), que un handler no conoce
+    - name: "DNS: reiniciar unbound con la configuración nueva ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- systemctl restart unbound
+      when: hv_dns_copia is changed  # noqa: no-handler
+      changed_when: true
+
+    - name: "DNS: ¿unbound habilitado y en marcha? ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- sh -c 'systemctl is-enabled unbound; systemctl is-active unbound'
+      register: hv_dns_estado
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: "DNS: habilitar y arrancar unbound ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- systemctl enable --now unbound
+      when: hv_dns_estado.stdout_lines != ['enabled', 'active']
+      changed_when: true
+
+    - name: "DNS: publicarlo desde el hipervisor (laboratorio) ({{ ct.nombre }})"
+      ansible.builtin.include_tasks: dns-publicar.yml
+      when: hv_dns_publicar | bool

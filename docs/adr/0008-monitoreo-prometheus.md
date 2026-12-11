@@ -58,6 +58,6 @@ laptops unidas por Tailscale.
   con STARTTLS obligatorio y la cuenta `monitoreo@` (#27, #47). Si cae el propio Alertmanager nadie avisa por correo: falta un
   "dead man's switch" externo que reciba el `Watchdog`. Versiones sin fijar (`state: present`):
   aceptable con Debian stable, que solo publica correcciones.
-- **Pendiente**: Grafana (el login OIDC del cliente `monitoreo` quedó resuelto sin Grafana, ADR 0010), `windows_exporter`, y en `lan`
+- **Pendiente**: `windows_exporter` (Grafana ya está: tablero en contenedor detrás del login del ADR 0010, ver ADR 0013), y en `lan`
   confirmar que hay ruta de 10.10.0.0/16 a 10.20.0.0/16 para sondear la nube (si no, esos dos
   hosts se sondean por su nombre de Tailscale).

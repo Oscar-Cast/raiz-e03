@@ -2,7 +2,7 @@
 - name: "Red que le corresponde al contenedor {{ ct.vmid }}"
   ansible.builtin.set_fact:
     hv_ct_ip: >-
-      {{ 'dhcp' if (entorno == 'dev' or not (ct.ip_ficha | default('')))
+      {{ 'dhcp' if (entorno not in hv_red_ficha_entornos or not (ct.ip_ficha | default('')))
          else ct.ip_ficha ~ '/' ~ hv_prefijo_ficha }}
 
 - name: "Estado del contenedor {{ ct.vmid }}"

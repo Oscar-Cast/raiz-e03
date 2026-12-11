@@ -3,29 +3,44 @@
 # el 25 y en el 587 anuncia y negocia STARTTLS (por ahí salen las alertas del monitoreo, #53);
 # ben-cor-mail01 (Windows) saluda en el 25. Solo lectura: la sonda cierra con QUIT sin mandar nada.
 # El envío de punta a punta lo prueba pruebas/monitoreo-alerta.yml. La usa pruebas/verificar.yml (U8).
+# Corre en localhost: las sondas de servidores fuera de --limit (#90) se anotan como omitidas.
 - name: "Verificación funcional: correo"
   hosts: localhost
   connection: local
   gather_facts: false
   vars:
+    linux: "{{ groups['correo_linux'] | first }}"
+    windows: "{{ groups['correo_windows'] | first }}"
+    ehlo: "{{ groups['control'] | first }}.{{ dominio_interno }}"   # FQDN de ctl01 (ficha), no un nombre inventado
     sondas:
-      - { nombre: "ben-coa-mail01:25", host: "{{ hostvars[groups['correo_linux'] | first].ansible_host }}", puerto: 25, tls: false }
-      - { nombre: "ben-coa-mail01:587 STARTTLS", host: "{{ hostvars[groups['correo_linux'] | first].ansible_host }}", puerto: 587, tls: true }
-      - { nombre: "ben-cor-mail01:25", host: "{{ hostvars[groups['correo_windows'] | first].ansible_host }}", puerto: 25, tls: false }
+      - { nombre: "{{ linux }}:25", inv: "{{ linux }}", host: "{{ hostvars[linux].ansible_host }}", puerto: 25, tls: false }
+      - { nombre: "{{ linux }}:587 STARTTLS", inv: "{{ linux }}", host: "{{ hostvars[linux].ansible_host }}", puerto: 587, tls: true }
+      - { nombre: "{{ windows }}:25", inv: "{{ windows }}", host: "{{ hostvars[windows].ansible_host }}", puerto: 25, tls: false }
+    en_limite: "{{ query('inventory_hostnames', ansible_limit | default('all')) }}"
+    sondas_en_limite: "{{ sondas | selectattr('inv', 'in', en_limite) | list }}"
   tasks:
+    - name: "Fuera del límite: esas sondas no se prueban"
+      ansible.builtin.set_fact:
+        verificacion_omitidas: >-
+          {{ verificacion_omitidas | default([])
+             + (sondas | rejectattr('inv', 'in', en_limite) | map(attribute='nombre') | map('regex_replace', '^', 'correo ') | list) }}
+      when: sondas_en_limite | length < sondas | length
+
     - name: Verificar correo
+      when: sondas_en_limite | length > 0
       block:
         - name: "Los servidores de correo saludan (y el 587 negocia STARTTLS)"
           ansible.builtin.command:
-            argv: "{{ [ansible_playbook_python, playbook_dir ~ '/smtp.py', item.host, '--puerto', item.puerto | string]
+            argv: "{{ [ansible_playbook_python, playbook_dir ~ '/smtp.py', item.host, '--puerto', item.puerto | string, '--ehlo', ehlo]
                       + (['--starttls'] if item.tls else []) }}"
-          loop: "{{ sondas }}"
+          loop: "{{ sondas_en_limite }}"
           loop_control:
             label: "{{ item.nombre }}"
           register: smtp
           changed_when: false
           # Por Tailscale (DERP) a veces una conexión se pierde aunque el servidor esté bien
           # (ben-cor-mail01 responde en ~0.6 s y una de cada tantas agota el tiempo): un reintento.
+          # En ansible-core 2.22, retries: 1 son 2 ejecuciones en total (comprobado contando corridas).
           retries: 1
           delay: 5
           until: smtp.rc == 0
@@ -48,5 +63,5 @@
 
         - name: Detener aquí si la verificación se corre sola
           ansible.builtin.fail:
-            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+            msg: "{{ verificacion_fallas | last }}"
           when: not (verificar_todo | default(false) | bool)

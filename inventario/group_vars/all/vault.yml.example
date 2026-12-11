@@ -20,3 +20,4 @@ vault_correo_dkim_privada: <SECRETO>          # llave privada DKIM, selector rai
 vault_correo_tls_clave: <SECRETO>             # llave privada TLS de mail.litoralcafe.mx (PEM en bloque |)
 vault_correo_monitoreo_password: <SECRETO>    # cuenta de envío monitoreo@ (alertas de Alertmanager, #44)
 vault_db_password: <SECRETO>
+vault_tailscale_authkey: <SECRETO>              # tskey-auth-... reutilizable, tag:raiz; caduca ≤ 90 días (make crear, #72)

@@ -1,7 +1,8 @@
 ---
 # Verificación funcional del monitoreo (U1, hq-xal-mon01): Prometheus está listo, sondea a todos los
 # hosts del inventario y ninguno está caído (ping, SSH o agente); desde fuera solo se llega por
-# HTTPS con inicio de sesión. La usa pruebas/verificar.yml (U8).
+# HTTPS con inicio de sesión. El tablero (Grafana, ADR 0013) responde, tiene su tablero provisionado
+# y también está detrás del inicio de sesión. La usa pruebas/verificar.yml (U8).
 # Prometheus solo escucha en localhost de mon01 (ADR 0010), por eso las consultas corren en mon01.
 - name: "Verificación funcional: monitoreo"
   hosts: monitoreo
@@ -10,6 +11,7 @@
     prom: http://127.0.0.1:9090
     emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
     web: "{{ inventory_hostname ~ '.' ~ dominio_interno if entorno == 'final' else inventory_hostname }}"
+    en_limite: "{{ query('inventory_hostnames', ansible_limit | default('all')) }}"
   tasks:
     - name: Verificar monitoreo
       block:
@@ -45,11 +47,24 @@
             return_content: true
           register: caidos
 
-        - name: "Ningún host ni agente está caído"
+        # Con --limit (#90) solo se exige que estén arriba los hosts del límite; los caídos de
+        # fuera (p. ej. Córdoba apagada al grabar) se anotan como omitidos, no como falla.
+        - name: "Caídos fuera del límite: se omiten"
+          ansible.builtin.set_fact:
+            verificacion_omitidas: >-
+              {{ verificacion_omitidas | default([]) + ['monitoreo: ' ~ (fuera | map(attribute='metric.instance') | unique | sort | join(', '))
+                 ~ ' caídos (fuera del límite)'] }}
+          vars:
+            fuera: "{{ caidos.json.data.result | rejectattr('metric.instance', 'in', en_limite) | list }}"
+          when: fuera | length > 0
+
+        - name: "Ningún host ni agente del límite está caído"
           ansible.builtin.assert:
-            that: caidos.json.data.result | length == 0
-            fail_msg: "Caídos: {% for r in caidos.json.data.result %}{{ r.metric.job }} {{ r.metric.instance }}; {% endfor %}"
+            that: dentro | length == 0
+            fail_msg: "Caídos: {% for r in dentro %}{{ r.metric.job }} {{ r.metric.instance }}; {% endfor %}"
             quiet: true
+          vars:
+            dentro: "{{ caidos.json.data.result | selectattr('metric.instance', 'in', en_limite) | list }}"
 
         - name: "Prometheus (9090) no se alcanza sin pasar por el inicio de sesión"
           ansible.builtin.wait_for:
@@ -74,6 +89,44 @@
             or not login.stdout.split(' ', 1)[1].startswith(emisor ~ '/protocol/openid-connect/auth')
             or 'client_id=monitoreo' not in login.stdout
             or 'code_challenge_method=S256' not in login.stdout
+
+        # Tablero (ADR 0013, #94): Grafana solo en 127.0.0.1:3000, detrás del mismo inicio de sesión
+        - name: "Grafana responde y su base está bien"
+          ansible.builtin.uri:
+            url: http://127.0.0.1:3000/grafana/api/health
+            return_content: true
+          register: grafana
+          failed_when: grafana.status != 200 or (grafana.json.database | default('')) != 'ok'
+
+        - name: "El tablero de RAÍZ está provisionado con sus paneles"
+          ansible.builtin.uri:
+            url: http://127.0.0.1:3000/grafana/api/dashboards/uid/raiz-estado
+            headers:
+              X-WEBAUTH-USER: raiz-grafana-local   # cuenta local (mon_grafana_admin): no crea usuarios
+            return_content: true
+          register: tablero
+          failed_when: tablero.status != 200 or (tablero.json.dashboard.panels | default([]) | length) == 0
+
+        - name: "Grafana (3000) no se alcanza desde fuera de mon01"
+          ansible.builtin.wait_for:
+            host: "{{ ansible_host }}"
+            port: 3000
+            state: stopped
+            timeout: 5
+          delegate_to: localhost
+
+        - name: "Sin sesión, el tablero también manda al IdP"
+          ansible.builtin.command:
+            argv: [curl, --silent, --show-error, --output, /dev/null, --write-out, "%{http_code} %{redirect_url}",
+                   --cacert, /etc/ssl/monitoreo/web.crt, --resolve, "{{ web }}:443:127.0.0.1",
+                   --header, "Accept: text/html", --header, "X-WEBAUTH-USER: raiz-grafana-local",
+                   "https://{{ web }}/grafana/"]
+          register: login_grafana
+          changed_when: false
+          failed_when: >-
+            login_grafana.rc != 0
+            or login_grafana.stdout.split(' ')[0] != '302'
+            or not login_grafana.stdout.split(' ', 1)[1].startswith(emisor ~ '/protocol/openid-connect/auth')
       rescue:
         - name: Anotar la falla
           ansible.builtin.set_fact:

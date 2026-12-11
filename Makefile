@@ -6,7 +6,7 @@ PLAYBOOK := configuracion/site.yml
 VAULT    := $(if $(wildcard .vault_pass),--vault-password-file .vault_pass,--ask-vault-pass)
 ANSIBLE  := ansible-playbook -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT)
 
-.PHONY: ayuda deps ping lint probar aplicar vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar carga verificar-servicios
+.PHONY: ayuda deps ping lint probar aplicar crear destruir vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar carga verificar-servicios
 
 ayuda: ## Muestra esta ayuda
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-20s %s\n",$$1,$$2}'
@@ -32,6 +32,12 @@ probar: ## Aplica solo a un host: make probar LIMITE=ben-coa-nas01
 aplicar: ## (Orquestador) Aplica toda la configuración
 	$(ANSIBLE) $(PLAYBOOK)
 
+crear: ## (Orquestador) Nube + tailnet + esperar VMs + aplicar ×2 + verificar: make crear ENTORNO=dev [LIMITE=...] (authkey del vault)
+	ENTORNO=$(ENTORNO) EQUIPO=$(EQUIPO) CREADOS="$(CREADOS)" DESDE="$(DESDE)" LIMITE="$(LIMITE)" ./scripts/crear.sh
+
+destruir: ## (Orquestador) Destruye la nube y quita sus nodos de Tailscale (TS_API_KEY opcional)
+	EQUIPO=$(EQUIPO) CONFIRMAR="$(CONFIRMAR)" ./scripts/destruir.sh
+
 carga: ## (U2) Pruebas de carga: make carga SERVICIO=portal|nas|ad
 	@test -n "$(SERVICIO)" || (echo "Indica SERVICIO=portal|nas|ad"; exit 1)
 	@test -f pruebas/carga-$(SERVICIO).yml || (echo "No existe pruebas/carga-$(SERVICIO).yml"; exit 1)
@@ -55,7 +61,7 @@ nube-plan: ## Terraform plan de la nube
 nube-aplicar: ## Terraform apply de la nube
 	$(NUBE) && terraform apply -var equipo=$(EQUIPO)
 
-nube-tailscale: ## Une las VMs de nube a la tailnet (login interactivo, sin authkey)
+nube-tailscale: ## Une la nube a la tailnet (con TS_AUTHKEY sin enlaces; si no, login en el navegador)
 	$(NUBE) && ./unir-tailscale.sh
 
 nube-destruir: ## Destruye los recursos de nube
