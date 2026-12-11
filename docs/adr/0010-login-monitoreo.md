@@ -30,7 +30,8 @@ cliente `monitoreo`, pero con callback `/*` porque faltaba decidir qué va delan
   y además poner Apache o nginx delante para el HTTPS. Dos piezas en lugar de una.
 - **Grafana con OIDC** (lo que decía el ADR 0008): da paneles, pero no está en Debian main
   (repositorio de Grafana Labs), pesa más para 1 GB de RAM y no protege la interfaz ni la API de
-  Prometheus, que seguiría abierta en la tailnet.
+  Prometheus, que seguiría abierta en la tailnet. (Después Grafana sí se agregó, pero como
+  tablero detrás de este mismo Apache con `auth.proxy`, sin un segundo cliente OIDC: ADR 0013.)
 - **Solo fijar el callback en el IdP** sin poner nada delante: deja Prometheus sin login.
 
 ## Consecuencias

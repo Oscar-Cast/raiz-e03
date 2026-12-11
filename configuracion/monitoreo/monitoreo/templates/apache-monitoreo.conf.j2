@@ -32,6 +32,16 @@
         Require claim groups:{{ mon_oidc_grupo }}
     </Location>
 
+    # Tablero (Grafana, ADR 0013): mismo inicio de sesión que todo el sitio. Apache pasa el usuario
+    # de la sesión OIDC en X-WEBAUTH-USER (auth.proxy); `set` reemplaza lo que mande el navegador,
+    # y Grafana solo acepta ese encabezado desde 127.0.0.1.
+    RedirectMatch ^{{ mon_grafana_ruta }}$ {{ mon_grafana_ruta }}/
+    <Location {{ mon_grafana_ruta }}/>
+        RequestHeader set X-WEBAUTH-USER "expr=%{REMOTE_USER}"
+    </Location>
+    ProxyPass {{ mon_grafana_ruta }}/ http://{{ mon_grafana_escucha }}{{ mon_grafana_ruta }}/
+    ProxyPassReverse {{ mon_grafana_ruta }}/ http://{{ mon_grafana_escucha }}{{ mon_grafana_ruta }}/
+
     # El callback (y el cierre de sesión, {{ mon_oidc_callback }}?logout=...) lo atiende mod_auth_openidc
     ProxyPass {{ mon_oidc_callback }} !
     ProxyPass / http://{{ mon_escucha_prometheus }}/

@@ -1,0 +1,174 @@
+---
+# Tablero del monitoreo (ADR 0013, #94; lo importa main.yml). Grafana OSS en Podman con versión fija,
+# red del host y escucha solo en 127.0.0.1: llega a Prometheus (que también escucha solo en localhost)
+# y desde fuera solo se entra por Apache con inicio de sesión (login.yml). Fuente de datos y tablero
+# se provisionan desde aquí: nada se configura a mano en la interfaz.
+- name: Podman (Debian main)
+  ansible.builtin.apt:
+    name: podman
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Carpetas de Grafana (configuración del rol)
+  ansible.builtin.file:
+    path: "{{ mon_grafana_etc }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: ["", provisioning, provisioning/datasources, provisioning/dashboards, tableros]
+
+# La base SQLite la escribe el usuario de la imagen (uid 472)
+- name: Carpeta de datos de Grafana
+  ansible.builtin.file:
+    path: "{{ mon_grafana_datos }}"
+    state: directory
+    owner: "{{ mon_grafana_uid }}"
+    group: "{{ mon_grafana_uid }}"
+    mode: "0750"
+
+# umask 077: nace 0600 y se entrega al usuario de la imagen. No pasa por el controlador ni va al repo.
+- name: Clave del administrador local de Grafana (se genera una vez en mon01)
+  ansible.builtin.shell: umask 077 && openssl rand -hex 24 > {{ mon_grafana_admin_clave }}
+  args:
+    creates: "{{ mon_grafana_admin_clave }}"
+  notify: Reiniciar grafana
+
+- name: Permisos de la clave del administrador
+  ansible.builtin.file:
+    path: "{{ mon_grafana_admin_clave }}"
+    owner: "{{ mon_grafana_uid }}"
+    group: root
+    mode: "0400"
+
+- name: Entorno de Grafana
+  ansible.builtin.template:
+    src: grafana.env.j2
+    dest: "{{ mon_grafana_etc }}/grafana.env"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reiniciar grafana
+
+- name: Fuente de datos (Prometheus local)
+  ansible.builtin.template:
+    src: grafana-fuentes.yml.j2
+    dest: "{{ mon_grafana_etc }}/provisioning/datasources/prometheus.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar grafana
+
+- name: Proveedor de tableros
+  ansible.builtin.copy:
+    content: |
+      # Gestionado por Ansible (rol monitoreo, ADR 0013): no editar a mano.
+      apiVersion: 1
+      providers:
+        - name: raiz
+          folder: RAÍZ
+          type: file
+          disableDeletion: true
+          allowUiUpdates: false
+          updateIntervalSeconds: 30
+          options:
+            path: /var/lib/grafana-tableros
+    dest: "{{ mon_grafana_etc }}/provisioning/dashboards/raiz.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar grafana
+
+# Grafana relee el archivo cada 30 s: cambiar el tablero no reinicia nada
+- name: Tablero de RAÍZ (versionado en el rol)
+  ansible.builtin.copy:
+    src: raiz-estado.json
+    dest: "{{ mon_grafana_etc }}/tableros/raiz-estado.json"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: ¿Está la imagen de Grafana?
+  ansible.builtin.command:
+    cmd: podman image exists {{ mon_grafana_imagen }}
+  register: mon_grafana_imagen_existe
+  changed_when: false
+  failed_when: mon_grafana_imagen_existe.rc not in [0, 1]
+  check_mode: false
+
+- name: Descargar la imagen de Grafana
+  ansible.builtin.command:
+    cmd: podman pull {{ mon_grafana_imagen }}
+  when: mon_grafana_imagen_existe.rc == 1
+  changed_when: true
+  notify: Reiniciar grafana
+
+- name: Servicio systemd de Grafana
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/grafana.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol monitoreo, ADR 0013): no editar a mano.
+      [Unit]
+      Description=Grafana (tablero del monitoreo de RAÍZ) en Podman
+      Wants=network-online.target
+      After=network-online.target prometheus.service
+
+      [Service]
+      ExecStartPre=-/usr/bin/podman rm -f grafana
+      ExecStart=/usr/bin/podman run --rm --name grafana --network host \
+        --memory {{ mon_grafana_memoria }} \
+        --env-file {{ mon_grafana_etc }}/grafana.env \
+        -v {{ mon_grafana_datos }}:/var/lib/grafana:Z \
+        -v {{ mon_grafana_etc }}/provisioning:/etc/grafana/provisioning:ro,Z \
+        -v {{ mon_grafana_etc }}/tableros:/var/lib/grafana-tableros:ro,Z \
+        -v {{ mon_grafana_admin_clave }}:/run/secrets/admin.clave:ro,Z \
+        {{ mon_grafana_imagen }}
+      ExecStop=/usr/bin/podman stop -t 20 grafana
+      Restart=always
+      RestartSec=10
+      TimeoutStartSec=300
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Reiniciar grafana
+
+- name: Grafana en marcha
+  ansible.builtin.systemd_service:
+    name: grafana
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Aplicar cambios de Grafana antes de verificar
+  ansible.builtin.meta: flush_handlers
+
+# El primer arranque crea la base (en 1 CPU tarda alrededor de un minuto)
+- name: Verificación — Grafana responde y su base está bien
+  ansible.builtin.uri:
+    url: "http://{{ mon_grafana_escucha }}{{ mon_grafana_ruta }}/api/health"
+    return_content: true
+  register: mon_grafana_salud
+  until: mon_grafana_salud.status == 200 and (mon_grafana_salud.json.database | default('')) == 'ok'
+  retries: 30
+  delay: 5
+  changed_when: false
+  check_mode: false
+
+# auth.proxy desde 127.0.0.1 con la cuenta local: no crea usuarios nuevos
+- name: Verificación — el tablero de RAÍZ está provisionado
+  ansible.builtin.uri:
+    url: "http://{{ mon_grafana_escucha }}{{ mon_grafana_ruta }}/api/dashboards/uid/{{ mon_grafana_tablero_uid }}"
+    headers:
+      X-WEBAUTH-USER: "{{ mon_grafana_admin }}"
+    return_content: true
+  register: mon_grafana_tablero
+  until: mon_grafana_tablero.status == 200
+  retries: 12
+  delay: 5
+  changed_when: false
+  check_mode: false
