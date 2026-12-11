@@ -14,7 +14,9 @@ se entera de las fallas cuando alguien se queja). Decisión en
    - `linux.yml`: los hosts Linux → `node_exporter` en el 9100.
    Cada objetivo lleva las etiquetas `sitio`, `unidad`, `dueno` y `so` del inventario.
    Prometheus relee estos archivos solo: agregar un host al inventario y aplicar el rol basta.
-3. Sondea los **endpoints de salud** de `mon_servicios_web` (hoy el portal de nube-app01).
+3. Sondea los **endpoints de salud** de `mon_servicios_web` (hoy el portal de nube-app01) y los
+   **servidores DNS** de `mon_servicios_dns` (hoy el DNS interno del contenedor hq-xal-srv01,
+   ADR 0012): pregunta por `hq-xal-mon01.int.litoralcafe.mx` y exige la IP del inventario.
 4. **Reglas de alerta** (`/etc/prometheus/reglas/raiz.yml`, validadas con `promtool`):
    | Alerta | Cuándo | Severidad |
    |---|---|---|
@@ -24,6 +26,7 @@ se entera de las fallas cuando alguien se queja). Decisión en
    | `DiscoCasiLleno` | menos del 15 % libre por 10 min | aviso |
    | `RaidDegradado` | un arreglo md perdió un disco (U4) | crítica |
    | `ServicioWebCaido` | el endpoint de salud no da 2xx o reporta una dependencia caída | crítica |
+   | `DnsCaido` | el DNS interno no responde o no da la IP del inventario por 2 min (U6) | crítica |
    | `MonitoreoDegradado` | Prometheus, Alertmanager o blackbox no responden por 2 min | crítica |
    | `SinSondeos` | no hay resultados de ping por 5 min (el monitoreo está ciego) | crítica |
    | `Watchdog` | siempre activa; prueba que la cadena funciona (no manda correo) | ninguna |
@@ -62,6 +65,7 @@ recarga su propia tabla con `nft -f`.
 | `mon_retencion` / `mon_retencion_tamano` / `mon_intervalo` | `30d` / `2GB` / `30s` |
 | `mon_acceso_web` (rol `monitoreo_agente`) | gestión de cada sitio, ctl01 y `100.64.0.0/10` |
 | `mon_servicios_web` | portal-trazabilidad en `http://nube-app01/salud` |
+| `mon_servicios_dns` | dns-interno: `hq-xal-hv01:53` en el laboratorio (hv01 lo reenvía al contenedor), `10.10.1.15` en `final` |
 | `mon_caido_tras` / `mon_disco_libre_min` | `2m` / `0.15` |
 | `mon_alertas_para` / `mon_alertas_de` | `ti@litoralcafe.mx` / `monitoreo@litoralcafe.mx` |
 | `mon_smtp_host` / `mon_smtp_servidor` | `ben-coa-mail01` / `<su ansible_host>:587` |

@@ -1,0 +1,22 @@
+#!/usr/sbin/nft -f
+# {{ ansible_managed }}
+# DNS interno (ADR 0012): el hipervisor reenvía su puerto 53 al contenedor {{ ct.nombre }}
+# ({{ hv_dns_destino }}), que en el laboratorio está detrás del NAT de VMware.
+# Tabla propia; las tres primeras líneas la reemplazan de forma atómica al recargar el archivo.
+table ip raiz_dns
+delete table ip raiz_dns
+
+table ip raiz_dns {
+	chain entrada {
+		type nat hook prerouting priority dstnat; policy accept;
+		# Solo lo que llega a una dirección del propio hipervisor y no desde el puente del contenedor
+		iifname != "{{ hv_puente }}" fib daddr type local udp dport 53 dnat to {{ hv_dns_destino }}
+		iifname != "{{ hv_puente }}" fib daddr type local tcp dport 53 dnat to {{ hv_dns_destino }}
+	}
+
+	chain salida {
+		type nat hook postrouting priority srcnat; policy accept;
+		# El contenedor responde a hv01 (su puerta de enlace es la del NAT de VMware, no hv01)
+		oifname "{{ hv_puente }}" ip daddr {{ hv_dns_destino }} meta l4proto { tcp, udp } th dport 53 ct status dnat masquerade
+	}
+}

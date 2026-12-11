@@ -23,3 +23,18 @@ modules:
       fail_if_body_not_matches_regexp:
         - '{{ s.cuerpo }}'
 {% endfor %}
+{% for s in mon_servicios_dns %}
+  # {{ s.nombre }}: {{ s.consulta }} debe resolver a {{ s.respuesta }} (la IP del inventario)
+  dns_{{ s.nombre | replace('-', '_') }}:
+    prober: dns
+    timeout: 5s
+    dns:
+      preferred_ip_protocol: ip4
+      transport_protocol: udp
+      query_name: "{{ s.consulta }}"
+      query_type: A
+      valid_rcodes: [NOERROR]
+      validate_answer_rrs:
+        fail_if_none_matches_regexp:
+          - '\sA\s+{{ s.respuesta | regex_escape }}$'
+{% endfor %}
