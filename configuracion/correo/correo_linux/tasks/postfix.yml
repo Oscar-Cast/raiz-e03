@@ -84,9 +84,6 @@
       root: postmaster@{{ correo_linux_dominio }}
   notify: [Indexar aliases locales, Recargar postfix]
 
-- name: Índice de los alias locales al instalar
-  ansible.builtin.meta: flush_handlers
-
 - name: En dev, el nombre del correo Windows debe resolverse a su IP de Tailscale
   ansible.builtin.assert:
     that: >-
@@ -121,6 +118,12 @@
     dest: /etc/postfix/master.cf
     mode: "0644"
   notify: Reiniciar postfix
+
+# Los handlers corren aquí, con main.cf y master.cf ya escritos: índices (newaliases, postmap) y
+# luego Postfix. Antes corrían a media configuración y, en una VM vacía, reiniciaban Dovecot antes
+# de que existiera la cola de Postfix (#93).
+- name: Índices y reinicios pendientes, con la configuración completa
+  ansible.builtin.meta: flush_handlers
 
 - name: La configuración de Postfix es válida
   ansible.builtin.command:
