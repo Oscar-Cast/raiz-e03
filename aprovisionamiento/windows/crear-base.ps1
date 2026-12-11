@@ -87,8 +87,9 @@ function New-Base {
     # Sin --discard: Windows Setup se colgaba con las órdenes de discard (primeras pruebas del #70)
     Invoke-Vbm storageattach $base --storagectl SATA --port 0 --device 0 --type hdd --nonrotational on --medium $vdi | Out-Null
     $plantilla = Join-Path $PSScriptRoot 'base-postinstall.cmd'
+    # La clave temporal va por archivo (no en la línea de comandos: se vería en la lista de procesos)
     Invoke-Vbm unattended install $base --iso=$Iso --image-index=$imagen `
-      --user=ansible --full-user-name=ansible --password=$temporal --admin-password=$temporal `
+      --user=ansible --full-user-name=ansible --user-password-file=$archivoClave --admin-password-file=$archivoClave `
       --hostname="raiz-base.lab.litoralcafe.mx" --language=es-ES --locale=es_MX --country=MX `
       --time-zone=America/Mexico_City --install-additions `
       --post-install-template=$plantilla | Out-Null

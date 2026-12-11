@@ -64,17 +64,26 @@ try {
     Start-Service Tailscale
     for ($i = 0; $i -lt 30; $i++) { $ErrorActionPreference = 'Continue'; & $ts status 2>&1 | Out-Null; if ($LASTEXITCODE -in 0, 1) { break }; Start-Sleep 2 }
     $ErrorActionPreference = 'Stop'
-    # --accept-dns=false: con el DNS de Tailscale deja de resolver el dominio de AD (lo fijan los roles)
-    & $ts up "--authkey=$authkey" "--hostname=$nombre" --advertise-tags=tag:raiz --unattended --accept-dns=false
-    if ($LASTEXITCODE -ne 0) { throw "tailscale up termino con $LASTEXITCODE" }
+    # La llave va por archivo (file:), no en la linea de comandos: asi no aparece en la lista de
+    # procesos de la VM. $dir solo lo leen SYSTEM y Administradores; el archivo se borra siempre.
+    $archivoLlave = "$dir\authkey.txt"
+    [IO.File]::WriteAllText($archivoLlave, $authkey)
     $authkey = $null
+    try {
+      # --accept-dns=false: con el DNS de Tailscale deja de resolver el dominio de AD (lo fijan los roles)
+      & $ts up "--auth-key=file:$archivoLlave" "--hostname=$nombre" --advertise-tags=tag:raiz --unattended --accept-dns=false
+      if ($LASTEXITCODE -ne 0) { throw "tailscale up termino con $LASTEXITCODE" }
+    } finally { Remove-Item $archivoLlave -Force -ErrorAction SilentlyContinue }
     $dns = ((& $ts status --json | Out-String | ConvertFrom-Json).Self.DNSName)
     if ($dns -notlike "$nombre.*") { throw "Tailscale la registro como ${dns}: borra la maquina vieja en la consola de Tailscale" }
     $ip = (& $ts ip -4 | Select-Object -First 1)
   }
 
-  # 4. Sin restos del primer arranque (respuestas de sysprep en Panther, SetupComplete.cmd)
-  Remove-Item 'C:\Windows\Panther\unattend*.xml', 'C:\Windows\Panther\Unattend\*', 'C:\Windows\Setup\Scripts\*' -Force -ErrorAction SilentlyContinue
+  # 4. Sin restos del primer arranque (respuestas de sysprep en Panther, SetupComplete.cmd). El
+  #    raiz-unattend.xml de la base lleva en claro la clave de un solo uso del Administrador, igual
+  #    en todos los clones: se borra aqui.
+  Remove-Item 'C:\Windows\Panther\unattend*.xml', 'C:\Windows\Panther\Unattend\*', 'C:\Windows\Setup\Scripts\*',
+    'C:\Windows\System32\Sysprep\raiz-unattend.xml' -Force -ErrorAction SilentlyContinue
 
   $huella = (& "$env:WINDIR\System32\OpenSSH\ssh-keygen.exe" -lf "$env:ProgramData\ssh\ssh_host_ed25519_key.pub") -join ' '
   $ErrorActionPreference = 'Continue'; & $vbc --nologo guestproperty set /raiz/huella $huella 2>&1 | Out-Null; $ErrorActionPreference = 'Stop'
@@ -86,6 +95,6 @@ try {
   Set-Estado ("error " + ("$_" -replace '[\r\n]+', ' '))
 } finally {
   Unregister-ScheduledTask -TaskName 'RAIZ preparar' -Confirm:$false -ErrorAction SilentlyContinue
-  Remove-Item "$dir\*.ps1" -Force -ErrorAction SilentlyContinue
+  Remove-Item "$dir\*.ps1", "$dir\authkey.txt" -Force -ErrorAction SilentlyContinue
   Stop-Transcript | Out-Null
 }
