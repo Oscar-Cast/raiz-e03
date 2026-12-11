@@ -1,0 +1,93 @@
+---
+# Verificación funcional del DNS interno (U6, issue #75, ADR 0012): unbound en el contenedor
+# hq-xal-srv01 (vmid 100) de hq-xal-hv01. La usa pruebas/verificar.yml (U8).
+#   ansible-playbook pruebas/verificaciones/dns.yml -e entorno=dev --vault-password-file .vault_pass
+#
+# 1. Dentro del contenedor: cada host del inventario resuelve a su ip_ficha (A y PTR), un nombre
+#    inexistente de la zona da NXDOMAIN y resuelve nombres de internet.
+# 2. Desde mon01: Prometheus lo sondea por el mismo camino que los clientes (en el laboratorio, el
+#    53 de hv01) y el último sondeo salió bien.
+- name: "Verificación funcional: DNS interno (dentro del contenedor)"
+  hosts: hipervisor
+  become: true
+  gather_facts: false
+  vars:
+    vmid: 100
+    zona: "{{ dominio_interno }}"
+    contenedor: [hq-xal-srv01, 10.10.1.15]   # el propio DNS (hv_contenedores del rol proxmox)
+    hosts_ficha: "{{ groups['all'] | map('extract', hostvars) | selectattr('ip_ficha', 'defined') | list }}"
+    esperados: >-
+      {{ hosts_ficha | map(attribute='inventory_hostname')
+         | zip(hosts_ficha | map(attribute='ip_ficha')) | list + [contenedor] }}
+  tasks:
+    - name: Verificar DNS interno
+      block:
+        - name: "Consultar la zona {{ dominio_interno }} y un nombre de internet"
+          ansible.builtin.shell: |
+            set -u
+            consulta() { pct exec {{ vmid }} -- dig +short +tries=2 +time=5 @127.0.0.1 "$@"; }
+            echo "unbound=$(pct exec {{ vmid }} -- systemctl is-active unbound)"
+            mal=""
+            {% for nombre, ip in esperados %}
+            [ "$(consulta {{ nombre }}.{{ zona }} A)" = "{{ ip }}" ] || mal="$mal {{ nombre }}/A"
+            [ "$(consulta -x {{ ip }})" = "{{ nombre }}.{{ zona }}." ] || mal="$mal {{ nombre }}/PTR"
+            {% endfor %}
+            echo "mal=${mal:-ninguno}"
+            echo "inexistente=$(pct exec {{ vmid }} -- dig +tries=2 +time=5 @127.0.0.1 no-existe.{{ zona }} | grep -o 'status: [A-Z]*' | cut -d' ' -f2)"
+            echo "internet=$(consulta deb.debian.org A | tail -1 | grep -E -c '^[0-9.]+$')"
+          args:
+            executable: /bin/bash
+          register: dns
+          changed_when: false
+
+        - name: "Cada host resuelve a su IP de la ficha, lo inexistente es NXDOMAIN y sale a internet"
+          ansible.builtin.assert:
+            that:
+              - "'unbound=active' in dns.stdout_lines"
+              - "'mal=ninguno' in dns.stdout_lines"
+              - "'inexistente=NXDOMAIN' in dns.stdout_lines"
+              - "'internet=1' in dns.stdout_lines"
+            fail_msg: "{{ dns.stdout_lines }}"
+            success_msg: "OK: {{ esperados | length }} hosts con A y PTR correctos en {{ zona }}; resuelve internet"
+      rescue:
+        - name: Anotar la falla
+          ansible.builtin.set_fact:
+            verificacion_fallas: >-
+              {{ verificacion_fallas | default([]) + ['DNS: ' ~ ansible_failed_task.name
+                 ~ ' → ' ~ (ansible_failed_result.msg | default('falló'))] }}
+
+        - name: Detener aquí si la verificación se corre sola
+          ansible.builtin.fail:
+            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+          when: not (verificar_todo | default(false) | bool)
+
+- name: "Verificación funcional: DNS interno (lo vigila Prometheus)"
+  hosts: monitoreo
+  gather_facts: false
+  vars:
+    prom: http://127.0.0.1:9090
+  tasks:
+    - name: Verificar que Prometheus sondea el DNS
+      block:
+        # Recién aplicado el monitoreo puede faltar el primer sondeo (cada 30 s)
+        - name: "Último sondeo del DNS interno desde mon01"
+          ansible.builtin.uri:
+            url: "{{ prom }}/api/v1/query?query={{ 'probe_success{job=\"dns_dns_interno\"}' | urlencode }}"
+            return_content: true
+          register: sondeo
+          retries: 4
+          delay: 15
+          until: >-
+            sondeo.json is defined and sondeo.json.data.result | length > 0
+            and sondeo.json.data.result[0].value[1] == '1'
+      rescue:
+        - name: Anotar la falla
+          ansible.builtin.set_fact:
+            verificacion_fallas: >-
+              {{ verificacion_fallas | default([]) + ['DNS (monitoreo): ' ~ ansible_failed_task.name
+                 ~ ' → ' ~ ((sondeo.json.data.result | default([])) | string)] }}
+
+        - name: Detener aquí si la verificación se corre sola
+          ansible.builtin.fail:
+            msg: "Prometheus no tiene un sondeo exitoso del DNS interno: {{ sondeo.json.data.result | default('sin datos') }}"
+          when: not (verificar_todo | default(false) | bool)

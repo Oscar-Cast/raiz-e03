@@ -5,19 +5,46 @@ hv_almacen_plantillas: local          # almacenamiento de tipo dir donde viven l
 hv_almacen_discos: local-lvm          # discos raíz de los contenedores (LVM thin)
 hv_plantilla_patron: 'debian-13-standard_.*_amd64\.tar\.zst'   # Debian 13, SO base de la ficha
 
-# Red de los contenedores. En `dev` (Tailscale) toman IP por DHCP del puente; en `lan` y `final`
-# usan su IP de la ficha. En esos entornos el puente debe estar conectado a la red de la ficha
-# (en hardware real, vmbr0 es la NIC de servidores; en el laboratorio VMware, vmbr0 va por NAT).
+# Red de los contenedores. Solo en `final` (hardware real, vmbr0 = NIC de servidores) usan su IP de
+# la ficha. En el laboratorio (`dev` y `lan`) vmbr0 sale por el NAT de VMware: ahí toman IP por
+# DHCP, que es lo único que les da internet, y el hipervisor publica sus servicios (ver hv_dns_*).
 hv_puente: vmbr0
 hv_prefijo_ficha: 16          # máscara /16 del laboratorio (CLAUDE.md, "Cómo se conecta todo")
+hv_red_ficha_entornos: [final]
 
 # Contenedores LXC administrados por el rol. Sin virtualización anidada en el laboratorio solo
 # funcionan contenedores; en hardware real el mismo hipervisor también corre VMs KVM.
+# `servicio` (opcional) dice qué se configura dentro: hoy solo `dns` (tasks/dns.yml).
 hv_contenedores:
   - vmid: 100
-    nombre: hq-xal-srv01              # contenedor de prueba de U6 (ver docs/registro-ficha.md)
+    nombre: hq-xal-srv01              # servidor de propósito general de HQ (ficha 6.2, función srv)
     ip_ficha: 10.10.1.15
     memoria: 512                       # MiB
     nucleos: 1
     disco_gb: 4
-    descripcion: "U6: contenedor de prueba creado por Ansible (rol proxmox)"
+    servicio: dns
+    descripcion: "U6: DNS interno int.litoralcafe.mx (unbound), creado y configurado por Ansible (rol proxmox)"
+
+# --- DNS interno (issue #75, ADR 0012): unbound en el contenedor con `servicio: dns`.
+# La zona sale del inventario (ip_ficha de cada host) y de hv_contenedores: no se edita a mano.
+hv_dns_zona: "{{ dominio_interno }}"
+hv_dns_ttl: 300
+# Nombres de internet: se reenvían, no se resuelven desde la raíz (muchas redes, como la del
+# laboratorio, no dejan llegar a los servidores raíz). Vacío = los resolvedores que el contenedor
+# recibe por DHCP (en el laboratorio, el NAT de VMware, que usa el DNS de la laptop).
+hv_dns_reenviadores: []
+# Validación DNSSEC propia. El DNS del NAT de VMware no entrega las pruebas NSEC de las zonas sin
+# firmar: con validación, github.com o deb.debian.org dan SERVFAIL (probado). Por eso solo se valida
+# cuando se reenvía a resolvedores elegidos (hv_dns_reenviadores), no al que da el DHCP.
+hv_dns_dnssec: "{{ hv_dns_reenviadores | length > 0 }}"
+# Quién puede consultarlo (también resuelve nombres de internet para esas redes)
+hv_dns_clientes:
+  - 127.0.0.0/8
+  - 10.10.0.0/16        # sitios de la ficha
+  - 10.20.0.0/16        # nube
+  - 100.64.0.0/10       # Tailscale (dev)
+  - 192.168.0.0/16      # NAT de VMware: en el laboratorio las consultas llegan enmascaradas por hv01
+# En el laboratorio el contenedor está detrás del NAT de VMware y nadie lo alcanza: el hipervisor
+# reenvía su propio 53 (Tailscale en dev, IP de la ficha en lan) al contenedor con nftables.
+hv_dns_publicar: "{{ entorno not in hv_red_ficha_entornos }}"
+hv_dns_archivos: /etc/raiz      # copia en el hipervisor de lo que se empuja al contenedor

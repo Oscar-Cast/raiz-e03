@@ -1,0 +1,67 @@
+---
+# Laboratorio (dev y lan): el contenedor está detrás del NAT de VMware y nadie fuera de hv01 lo
+# alcanza. El hipervisor reenvía su propio puerto 53 (Tailscale en dev, IP de la ficha en lan)
+# al contenedor: DNAT en la entrada y enmascarado hacia vmbr0 para que la respuesta vuelva por hv01.
+# En `final` no hace falta: el contenedor tiene su IP de la ficha en la red de servidores.
+- name: "DNS: IP del contenedor en el puente ({{ ct.nombre }})"
+  ansible.builtin.command: pct exec {{ ct.vmid }} -- hostname -I
+  register: hv_dns_ip
+  changed_when: false
+  check_mode: false
+  retries: 15
+  delay: 2
+  until: hv_dns_ip.stdout | trim | length > 0
+
+- name: "DNS: destino del reenvío ({{ ct.nombre }})"
+  ansible.builtin.set_fact:
+    hv_dns_destino: "{{ hv_dns_ip.stdout.split() | select('match', '^[0-9.]+$') | first }}"
+
+- name: Reenvío de IPv4 en el hipervisor (para el DNAT hacia el contenedor)
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/90-raiz-dns.conf
+    state: present
+    sysctl_set: true
+
+- name: Al arrancar, nftables carga /etc/nftables.d
+  ansible.builtin.lineinfile:
+    path: /etc/nftables.conf
+    line: 'include "/etc/nftables.d/*.nft"'
+
+# Solo se habilita para el arranque (igual que monitoreo_agente): /etc/nftables.conf empieza con
+# "flush ruleset" y reiniciarlo en caliente borraría las reglas de Tailscale.
+- name: Servicio nftables habilitado al arrancar
+  ansible.builtin.service:
+    name: nftables
+    enabled: true
+
+- name: Carpeta /etc/nftables.d
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "DNS: reglas de reenvío del 53 ({{ ct.nombre }})"
+  ansible.builtin.template:
+    src: raiz-dns.nft.j2
+    dest: /etc/nftables.d/raiz-dns.nft
+    owner: root
+    group: root
+    mode: "0644"
+    validate: nft -c -f %s
+  register: hv_dns_reglas
+
+- name: "DNS: ¿están cargadas las reglas? ({{ ct.nombre }})"
+  ansible.builtin.command: nft list table ip raiz_dns
+  register: hv_dns_tabla
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "DNS: cargar las reglas ({{ ct.nombre }})"
+  ansible.builtin.command: nft -f /etc/nftables.d/raiz-dns.nft
+  when: hv_dns_reglas is changed or hv_dns_tabla.rc != 0
+  changed_when: true

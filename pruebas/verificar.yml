@@ -21,6 +21,11 @@
   vars:
     verificar_todo: true
 
+- name: DNS interno en el contenedor hq-xal-srv01 (U6)
+  ansible.builtin.import_playbook: verificaciones/dns.yml
+  vars:
+    verificar_todo: true
+
 - name: Active Directory (U5)
   ansible.builtin.import_playbook: verificaciones/ad.yml
   vars:
@@ -59,4 +64,4 @@
       ansible.builtin.assert:
         that: fallas | length == 0
         fail_msg: "Fallaron {{ fallas | length }}: {{ fallas }}"
-        success_msg: "OK: monitoreo, NAS, hipervisor, AD, LDAP, IdP, correo y portal funcionan"
+        success_msg: "OK: monitoreo, NAS, hipervisor, DNS interno, AD, LDAP, IdP, correo y portal funcionan"

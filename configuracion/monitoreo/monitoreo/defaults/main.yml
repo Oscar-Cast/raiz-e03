@@ -28,6 +28,16 @@ mon_servicios_web:
     url: "http://{{ hostvars['nube-app01'].ansible_host }}/salud"
     cuerpo: '"base_de_datos": ?"ok"'
 
+# Servicios DNS (U6, ADR 0012): blackbox pregunta por un nombre de la zona interna y exige que la
+# respuesta sea la IP del inventario. El DNS interno corre en el contenedor hq-xal-srv01 (rol
+# proxmox); en el laboratorio está detrás del NAT de VMware y hv01 lo publica en su propio 53.
+mon_servicios_dns:
+  - nombre: dns-interno
+    host: hq-xal-srv01
+    servidor: "{{ '10.10.1.15' if entorno == 'final' else hostvars[groups['hipervisor'] | first].ansible_host }}"
+    consulta: "{{ groups['monitoreo'] | first }}.{{ dominio_interno }}"
+    respuesta: "{{ hostvars[groups['monitoreo'] | first].ip_ficha }}"
+
 # Umbrales de alertas
 mon_caido_tras: 2m           # tiempo sin responder antes de alertar
 mon_disco_libre_min: 0.15     # alerta si queda menos del 15 % libre
