@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus-raiz
+    type: prometheus
+    access: proxy
+    url: http://{{ mon_escucha_prometheus }}
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: "{{ mon_intervalo }}"
