@@ -33,7 +33,7 @@ aplicar: ## (Orquestador) Aplica toda la configuración
 	$(ANSIBLE) $(PLAYBOOK)
 
 crear: ## (Orquestador) Nube + tailnet + esperar VMs + aplicar ×2 + verificar: make crear ENTORNO=dev (TS_AUTHKEY)
-	ENTORNO=$(ENTORNO) EQUIPO=$(EQUIPO) CREADOS="$(CREADOS)" DESDE="$(DESDE)" ./scripts/crear.sh
+	ENTORNO=$(ENTORNO) EQUIPO=$(EQUIPO) CREADOS="$(CREADOS)" DESDE="$(DESDE)" LIMITE="$(LIMITE)" ./scripts/crear.sh
 
 destruir: ## (Orquestador) Destruye la nube y quita sus nodos de Tailscale (TS_API_KEY opcional)
 	EQUIPO=$(EQUIPO) CONFIRMAR="$(CONFIRMAR)" ./scripts/destruir.sh
