@@ -80,6 +80,7 @@ y **borra `raiz-rescate`**. La siguiente corrida normal ya no lo necesita.
 | `vault_idp_ansible_client_secret` | Cliente de servicio de Ansible |
 | `vault_ldap_bind_idp_password` | Cuenta `cn=idp,ou=servicios` del LDAP |
 | `vault_oidc_<cliente>_secret` | Secreto de cada cliente OIDC |
+| `vault_ldap_usuario_prueba_password` | Cuenta de prueba `uprueba` (la pone el rol `ldap`; la usa la verificación del SSO) |
 
 ## Probar
 ```
@@ -88,3 +89,14 @@ make probar LIMITE=hq-xal-ldap01,hq-xal-idp01 ENTORNO=dev   # dos veces; la segu
 curl -k --resolve sso.litoralcafe.mx:443:<ip de hq-xal-idp01> \
   https://sso.litoralcafe.mx/realms/litoralcafe/.well-known/openid-configuration
 ```
+
+**SSO de punta a punta (#77):** `verificacion/sso.yml` inicia sesión con `uprueba` en el portal de
+trazabilidad y en la tienda (dos clientes OIDC), siguiendo el formulario de Keycloak y validando su
+certificado con la CA copiada de idp01. Corre en el nodo de control:
+```
+ansible-playbook -i inventario/hosts.yml -e entorno=dev --vault-password-file .vault_pass \
+  configuracion/directorio/idp/verificacion/sso.yml
+```
+Sigue el formato de `pruebas/verificaciones/` (`verificar_todo`, `verificacion_fallas`) para que
+`pruebas/verificar.yml` la importe. Varios intentos fallidos seguidos bloquean la cuenta en Keycloak
+unos minutos (protección contra fuerza bruta): si falla justo después de otra falla, espera y repite.

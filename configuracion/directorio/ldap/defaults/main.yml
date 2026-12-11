@@ -25,6 +25,14 @@ ldap_usuarios:
   # La contraseña la pone root con ldappasswd (runbook, paso 5b), como a las personas de la ficha.
   - { uid: fpardinas, nombre: Fátima, apellido: Pardiñas, ou: xalapa, titulo: "Operación de TI (equipo RAÍZ)" }
   - { uid: amendez, nombre: Abdel, apellido: Mendez, ou: xalapa, titulo: "Operación de TI (equipo RAÍZ)" }
+  # Cuenta de prueba del SSO (#77): demuestra que la misma cuenta entra al portal y a la tienda.
+  # Fuera de ti (sin OTP). Lleva password_var: el rol le pone la contraseña del vault (sin pasos a mano).
+  - uid: uprueba
+    nombre: Usuario
+    apellido: Prueba
+    ou: xalapa
+    titulo: "Cuenta de prueba de SSO (#77)"
+    password_var: vault_ldap_usuario_prueba_password
 
 # Grupos (groupOfNames). Miembros por uid; un grupo sin miembros lleva ldap_marcador_grupo_dn
 # porque groupOfNames exige al menos un "member".
