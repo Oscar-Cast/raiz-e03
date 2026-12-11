@@ -27,7 +27,8 @@ ben-cor-mail01 (reparto por sitio, ADR 0003/0007; contrato en `docs/contratos/co
   dirección nuestra sin autenticarse: el 25 no tiene SASL, así que ahí se rechaza todo remitente
   `@litoralcafe.mx` (`check_sender_access`), salvo ben-cor-mail01 (`/etc/postfix/servidores-correo.cidr`),
   que entrega lo que envía Córdoba. En `dev` su IP de Tailscale se resuelve al aplicar: si esa VM se
-  recrea, vuelve a aplicar el rol.
+  recrea, vuelve a aplicar el rol. Borra antes su equipo viejo en la consola de Tailscale: si sigue ahí, el
+  nombre resuelve a la IP vieja, la corrida pasa y el correo de Córdoba se rechaza.
 - Hacia ben-cor-mail01 Postfix se presenta como `ben-coa-mail01.litoralcafe.mx`: hMailServer también se
   anuncia como `mail.litoralcafe.mx` y, con el mismo nombre, Postfix lo tomaría como un bucle.
 
