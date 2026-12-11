@@ -42,6 +42,14 @@ se entera de las fallas cuando alguien se queja). Decisión en
    cada minuto; si el IdP lo rechaza (baja, temporal vencida o sesión cerrada), Apache descarta
    la sesión y vuelve a pedir el inicio de sesión. La sesión dura como máximo 8 h y se cae tras
    30 min sin uso. Al final el rol comprueba que, sin sesión, el 443 manda al IdP con PKCE S256.
+7. **Tablero Grafana** ([ADR 0013](../../../docs/adr/0013-tablero-grafana-contenedor.md),
+   `tasks/grafana.yml`): Grafana OSS con versión fija en **Podman** (`grafana.service`, tope de
+   300 MB), solo en `127.0.0.1:3000`. Se entra por Apache en **`/grafana/`** con el mismo inicio de
+   sesión: Apache pasa el usuario en `X-WEBAUTH-USER` y Grafana lo acepta (`auth.proxy`) solo desde
+   localhost; los usuarios entran como `Viewer`. La fuente de datos y el tablero `raiz-estado`
+   (`files/raiz-estado.json`) se provisionan de solo lectura: estado de cada host por sede, salud de
+   los servicios, alertas activas y CPU/RAM/disco de los Linux. La clave de la cuenta local
+   `raiz-grafana-local` se genera una vez en mon01 (`/etc/raiz-grafana/admin.clave`, 0400).
 
 El rol `monitoreo_agente` instala y activa `prometheus-node-exporter`; en `site.yml` corre para el
 grupo `linux`, antes del play de monitoreo. También pone el **firewall de los puertos del
@@ -69,6 +77,7 @@ recarga su propia tabla con `nft -f`.
 | `mon_web_url` | `https://hq-xal-mon01.int.litoralcafe.mx` en `final`; `https://hq-xal-mon01` en el laboratorio |
 | `mon_oidc_cliente` / `mon_oidc_callback` / `mon_oidc_grupo` | `monitoreo` / `/oauth2/callback` / `ti` |
 | `mon_oidc_renovar_s` / `mon_sesion_inactiva_s` / `mon_sesion_max_s` | `240` / `1800` / `28800` |
+| `mon_grafana_imagen` / `mon_grafana_ruta` / `mon_grafana_memoria` | `docker.io/grafana/grafana-oss:13.0.2` / `/grafana` / `300m` |
 
 ## Secretos
 - `vault_correo_monitoreo_password`: contraseña de `monitoreo@` para el 587. Queda en
@@ -90,6 +99,9 @@ ansible-playbook pruebas/monitoreo-alerta.yml -e victima=ben-coa-srv01
 (Agrega `-e entorno=dev --vault-password-file .vault_pass` si trabajas por Tailscale.)
 
 ## Dónde ver el estado
+- **Tablero (Grafana)**: `https://hq-xal-mon01/grafana/` en el laboratorio
+  (`https://hq-xal-mon01.int.litoralcafe.mx/grafana/` en `final`), con la misma cuenta y los mismos
+  requisitos de acceso que Prometheus (abajo). Es la vista para la defensa y el video.
 - **Prometheus**: `https://hq-xal-mon01/` en el laboratorio (`https://hq-xal-mon01.int.litoralcafe.mx/`
   en `final`), solo desde gestión, ctl01 y la tailnet, con una cuenta del grupo `ti`. La pestaña
   *Alerts* muestra las alertas. Para cerrar la sesión:
