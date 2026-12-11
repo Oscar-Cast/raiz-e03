@@ -10,6 +10,7 @@
   register: comun_dns_lease
   changed_when: false
   failed_when: false
+  check_mode: false
 
 - name: Herramienta dig
   ansible.builtin.apt:
