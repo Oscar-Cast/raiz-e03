@@ -22,11 +22,15 @@ function Invocar([string]$a) {
     if ($LASTEXITCODE -ne 0) { throw "make nube-$a terminó con código $LASTEXITCODE (¿ctl01 encendida?)" }
 }
 
-if ($Accion) { Invocar $Accion; exit 0 }
-
-Invocar 'estado'
-$r = Read-Host "`n[E]ncender, [A]pagar o Enter para salir"
-switch ($r.ToLower()) {
-    'e' { Invocar 'encender' }
-    'a' { Invocar 'apagar' }
+if (-not $Accion) {
+    Invocar 'estado'
+    $r = Read-Host "`n[E]ncender, [A]pagar o Enter para salir"
+    switch ($r.ToLower()) {
+        'e' { $Accion = 'encender' }
+        'a' { $Accion = 'apagar' }
+        default { exit 0 }
+    }
 }
+Invocar $Accion
+# Después de encender o apagar, el estado que reporta Azure, para confirmar cómo quedó.
+if ($Accion -ne 'estado') { Invocar 'estado' }
