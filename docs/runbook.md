@@ -222,7 +222,7 @@ Tiempo medido (RTO de la base): ver la tabla del #87.
 
 | Qué | Apagar | Encender |
 |---|---|---|
-| Nube | `az vm deallocate -g RAIZ-E03-NUBE-RG -n <vm>` (ahorra crédito) | `az vm start -g RAIZ-E03-NUBE-RG -n <vm>` |
+| Nube | `make nube-apagar` en ctl01 (deallocate: ahorra crédito) | `make nube-encender` en ctl01 (db01 y luego app01; espera el SSH) |
 | Debian en VirtualBox (orquestador) | ACPI: `VBoxManage controlvm <vm> acpipowerbutton` | `VBoxManage startvm <vm> --type headless` |
 | VMs de Abdel (VMware) | `vmrun stop <vm>.vmx soft` | `vmrun start <vm>.vmx gui` |
 | Windows (Fátima) | Ignoran el ACPI: dentro de la VM, `shutdown /s /t 0` | VirtualBox, normal |
@@ -233,6 +233,12 @@ ben-cor-mail01 y luego ben-cor-dc01. ctl01 al final.
 **Orden al encender:** ctl01; luego ldap01, idp01 y mon01; ben-cor-dc01 antes que ben-cor-mail01;
 las de Abdel en cualquier orden; al final la nube. Después, `make ping ENTORNO=<dev|final>` (las
 Windows tardan unos minutos; mon01 puede tardar ~3 min en aparecer en Tailscale).
+
+**Botón de la nube (laptop del orquestador):** doble clic en `scripts\nube.cmd` muestra el estado
+y ofrece encender o apagar. Sin preguntar: `powershell -ExecutionPolicy Bypass -File scripts\nube.ps1
+-Accion encender|apagar|estado`. En ctl01: `make nube-estado`. Encender o apagar dos veces no hace
+nada la segunda vez. Si `az` falla (red, sesión vencida), el botón lo dice y termina con error:
+nunca lo reporta como "apagada".
 
 ## Incidentes frecuentes
 
