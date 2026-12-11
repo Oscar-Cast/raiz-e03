@@ -86,7 +86,7 @@ los 90 días como máximo**: anota la fecha y renuévala antes (Settings → Key
 una corrida suelta con otra llave, `read -rs TS_AUTHKEY; export TS_AUTHKEY` tiene prioridad.
 Fases, cada una medida en `~/raiz-crear/tiempos.csv` y con su registro en `~/raiz-crear/`:
 `nube` (terraform sin preguntas) → `tailnet` (nube con authkey; su llave SSH se lee por la API de
-Azure y va directo a `known_hosts`) → `esperar` (las 12 responden; `configuracion/esperar.yml`) →
+Azure y va directo a `known_hosts`) → `esperar` (responden todas las del inventario, o las de `LIMITE`; `configuracion/esperar.yml`) →
 `aplicar` → `idempotencia` (segunda corrida: falla si algún host tiene `changed>0`) → `verificar`.
 Se detiene en la primera fase que falle y dice cómo retomar (`DESDE=<fase>`). `CREADOS` borra la
 huella vieja de esas VMs; la nueva se acepta la primera vez (`StrictHostKeyChecking=accept-new`:

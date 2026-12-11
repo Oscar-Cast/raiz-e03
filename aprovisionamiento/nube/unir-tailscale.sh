@@ -42,7 +42,10 @@ for h in "${HOSTS[@]}"; do
 cloud-init status --wait >/dev/null 2>&1 || true
 command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh >/dev/null 2>&1
 if ! tailscale status >/dev/null 2>&1; then
-  tailscale up --authkey='$TS_AUTHKEY' --hostname=$h --advertise-tags=tag:raiz >/dev/null 2>&1 || echo "RAIZ_ERROR=tailscale up falló"
+  # La llave va por archivo 0600 (--auth-key=file:) y no en los argumentos: no aparece en ps.
+  k=\$(mktemp); printf '%s' '$TS_AUTHKEY' >"\$k"
+  tailscale up --auth-key=file:"\$k" --hostname=$h --advertise-tags=tag:raiz >/dev/null 2>&1 || echo "RAIZ_ERROR=tailscale up falló"
+  shred -u "\$k"
 fi
 echo "RAIZ_NOMBRE=\$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].split(".")[0])' 2>/dev/null)"
 echo "RAIZ_IP=\$(tailscale ip -4 2>/dev/null)"

@@ -20,7 +20,9 @@ HOSTS_NUBE="$(cd aprovisionamiento/nube && terraform output -json vms 2>/dev/nul
 echo "=== $(date +%T) nube (registro: $log)"
 (cd aprovisionamiento/nube && export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)" &&
   terraform destroy "${AUTO[@]}" -var "equipo=$EQUIPO") 2>&1 | tee "$log"
-echo "Comprobación: ¿existe el grupo $GRUPO? $(az group exists -n "$GRUPO" 2>/dev/null)" | tee -a "$log"
+existe="$(az group exists -n "$GRUPO" 2>/dev/null || echo desconocido)"
+echo "Comprobación: ¿existe el grupo $GRUPO? $existe" | tee -a "$log"
+[[ "$existe" == false ]] || { echo "ERROR: el grupo $GRUPO sigue existiendo (o no se pudo comprobar)" | tee -a "$log"; exit 1; }
 
 echo "=== tailnet"
 if [[ -n "${TS_API_KEY:-}" ]]; then

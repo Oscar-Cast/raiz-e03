@@ -79,11 +79,14 @@ resumen() {
   for f in "${FASES[@]}"; do [[ -n "${RESUMEN[$f]:-}" ]] && printf '  %-13s %s\n' "$f" "${RESUMEN[$f]}"; done
   return 0
 }
-idempotencia() {  # segunda corrida: ningún host con changed>0
-  "${ANSIBLE[@]}" "${LIM[@]}" configuracion/site.yml | tee "$REGISTROS/$SELLO-idempotencia.recap"
-  if grep -E '^\S+\s+:\s+ok=' "$REGISTROS/$SELLO-idempotencia.recap" | grep -vE 'changed=0 '; then
+idempotencia() {  # segunda corrida: sin fallas y ningún host con changed>0
+  # Dentro de fase() bash ignora set -e: el código de salida de la corrida se revisa a mano.
+  local recap="$REGISTROS/$SELLO-idempotencia.recap" rc
+  "${ANSIBLE[@]}" "${LIM[@]}" configuracion/site.yml | tee "$recap"; rc=${PIPESTATUS[0]}
+  if grep -E '^\S+\s+:\s+ok=' "$recap" | grep -vE 'changed=0 '; then
     echo "No es idempotente: los hosts de arriba cambiaron en la segunda corrida"; return 1
   fi
+  (( rc == 0 )) || { echo "La segunda corrida falló (rc=$rc): revisa $recap"; return 1; }
 }
 esperar() {  # reintenta en tandas de 60 s (hasta ~30 min), pero una huella cambiada detiene en el acto
   local tmp; tmp="$(mktemp)"
@@ -112,7 +115,7 @@ for f in "${FASES[@]}"; do
   [[ $activa == 1 ]] || continue
   case $f in
     nube)         fase nube nube ;;
-    tailnet)      fase tailnet aprovisionamiento/nube/unir-tailscale.sh ;;
+    tailnet)      fase tailnet aprovisionamiento/nube/unir-tailscale.sh; unset TS_AUTHKEY ;;  # solo la usa esta fase
     esperar)      fase esperar esperar ;;
     aplicar)      fase aplicar "${ANSIBLE[@]}" "${LIM[@]}" configuracion/site.yml ;;
     idempotencia) fase idempotencia idempotencia ;;
