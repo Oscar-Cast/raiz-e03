@@ -27,7 +27,7 @@ echo "== Último respaldo en Blob: $ultimo"
 curl -fsS "${H[@]}" "$BLOB/$ultimo" -o "$tmp/r.dump"; chmod 0644 "$tmp/r.dump"
 
 echo "== Restaurando en $PRUEBA"
-runuser -u postgres -- dropdb --if-exists "$PRUEBA"
+runuser -u postgres -- dropdb --if-exists "$PRUEBA" 2>/dev/null
 runuser -u postgres -- createdb "$PRUEBA"
 runuser -u postgres -- pg_restore --no-owner --exit-on-error -d "$PRUEBA" "$tmp/r.dump"
 
