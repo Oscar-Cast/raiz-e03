@@ -23,31 +23,45 @@ for h in sorted(d, key=lambda h: ("db" not in h, h)):
 [[ -n "$VMS" ]] || VMS="nube-db01 raiz-$EQUIPO-nube-db01
 nube-app01 raiz-$EQUIPO-nube-app01"
 
-estado() { az vm get-instance-view -g "$GRUPO" -n "$1" \
-  --query "instanceView.statuses[?starts_with(code,'PowerState/')].displayStatus | [0]" -o tsv 2>/dev/null || echo "no existe"; }
+# Estado de energía. "no existe" SOLO si Azure dice que no existe; cualquier otro error de az (red,
+# sesión vencida, throttling) corta la corrida: nunca se confunde con "apagada" (revisión del #86).
+estado() {
+  local s
+  if s="$(az vm get-instance-view -g "$GRUPO" -n "$1" \
+        --query "instanceView.statuses[?starts_with(code,'PowerState/')].displayStatus | [0]" -o tsv 2>&1 </dev/null)"; then
+    echo "${s:-desconocido}"
+  elif grep -q 'ResourceNotFound\|ResourceGroupNotFound' <<<"$s"; then
+    echo "no existe"
+  else
+    echo "Error al consultar $1 en Azure: $s" >&2; return 1
+  fi
+}
 
 case "$ACCION" in
   estado)
-    while read -r h r; do printf '  %-12s %s\n' "$h" "$(estado "$r")"; done <<<"$VMS" ;;
+    while read -r h r; do e="$(estado "$r")"; printf '  %-12s %s\n' "$h" "$e"; done <<<"$VMS" ;;
   encender)
     while read -r h r; do
       e="$(estado "$r")"
       if [[ "$e" == "VM running" ]]; then echo "  $h ya estaba encendida"
-      else echo "  $h: $e → encendiendo"; az vm start -g "$GRUPO" -n "$r" -o none; echo "  $h encendida"; fi
+      else echo "  $h: $e → encendiendo"; az vm start -g "$GRUPO" -n "$r" -o none </dev/null; echo "  $h encendida"; fi
     done <<<"$VMS"
     echo "Esperando SSH (hasta 5 min)…"
+    sin_ssh=0
     while read -r h _; do
       for _ in $(seq 1 30); do
         if timeout 5 bash -c ">/dev/tcp/$h/22" 2>/dev/null; then echo "  $h responde (22/tcp)"; continue 2; fi
         sleep 10
       done
-      echo "  AVISO: $h no responde por SSH todavía (¿Tailscale tardando?)"
-    done <<<"$VMS" ;;
+      echo "  ERROR: $h está encendida pero no responde por SSH en 5 min (¿Tailscale tardando?)"
+      sin_ssh=$((sin_ssh + 1))
+    done <<<"$VMS"
+    [[ $sin_ssh == 0 ]] || exit 1 ;;
   apagar)
     while read -r h r; do
       e="$(estado "$r")"
       if [[ "$e" == "VM deallocated" || "$e" == "no existe" ]]; then echo "  $h ya estaba apagada ($e)"
-      else echo "  $h: $e → apagando (deallocate)"; az vm deallocate -g "$GRUPO" -n "$r" -o none; echo "  $h apagada"; fi
+      else echo "  $h: $e → apagando (deallocate)"; az vm deallocate -g "$GRUPO" -n "$r" -o none </dev/null; echo "  $h apagada"; fi
     done < <(tac <<<"$VMS") ;;
   *) echo "Uso: $0 encender|apagar|estado"; exit 2 ;;
 esac

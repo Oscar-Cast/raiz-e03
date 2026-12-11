@@ -210,13 +210,14 @@ Además, revisa a mano:
 ben-cor-mail01 y luego ben-cor-dc01. ctl01 al final.
 
 **Orden al encender:** ctl01; luego ldap01, idp01 y mon01; ben-cor-dc01 antes que ben-cor-mail01;
-las de Abdel en cualquier orden; al final la nube.
+las de Abdel en cualquier orden; al final la nube. Después, `make ping ENTORNO=<dev|final>` (las
+Windows tardan unos minutos; mon01 puede tardar ~3 min en aparecer en Tailscale).
 
 **Botón de la nube (laptop del orquestador):** doble clic en `scripts\nube.cmd` muestra el estado
 y ofrece encender o apagar. Sin preguntar: `powershell -ExecutionPolicy Bypass -File scripts\nube.ps1
 -Accion encender|apagar|estado`. En ctl01: `make nube-estado`. Encender o apagar dos veces no hace
-nada la segunda vez. Después, `make ping ENTORNO=<dev|final>` (las
-Windows tardan unos minutos; mon01 puede tardar ~3 min en aparecer en Tailscale).
+nada la segunda vez. Si `az` falla (red, sesión vencida), el botón lo dice y termina con error:
+nunca lo reporta como "apagada".
 
 ## Incidentes frecuentes
 
