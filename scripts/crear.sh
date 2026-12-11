@@ -85,6 +85,22 @@ idempotencia() {  # segunda corrida: ningún host con changed>0
     echo "No es idempotente: los hosts de arriba cambiaron en la segunda corrida"; return 1
   fi
 }
+esperar() {  # reintenta en tandas de 60 s (hasta ~30 min), pero una huella cambiada detiene en el acto
+  local tmp; tmp="$(mktemp)"
+  for intento in $(seq 1 30); do
+    if "${ANSIBLE[@]}" "${LIM[@]}" -e espera_segundos=60 configuracion/esperar.yml >"$tmp" 2>&1; then
+      cat "$tmp"; rm -f "$tmp"; return 0
+    fi
+    if grep -qE 'Host key verification failed|HOST IDENTIFICATION HAS CHANGED' "$tmp"; then
+      grep -aoE 'Host key for [^ ]+ has changed' "$tmp" | sort -u
+      echo "Huella SSH cambiada: compárala con el dueño de la VM (desde dentro, no por la red) y, si"
+      echo "coincide, retoma con DESDE=esperar CREADOS='<esas VMs>'."
+      rm -f "$tmp"; return 1
+    fi
+    echo "intento $intento/30: aún no responden todas ($(grep -aoE '^[a-z0-9-]+ +: ok=0' "$tmp" | cut -d' ' -f1 | tr '\n' ' '))"
+  done
+  cat "$tmp"; rm -f "$tmp"; return 1
+}
 nube() {
   (cd aprovisionamiento/nube && export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)" &&
     terraform init -input=false >/dev/null && terraform apply -input=false -auto-approve -var "equipo=$EQUIPO")
@@ -97,7 +113,7 @@ for f in "${FASES[@]}"; do
   case $f in
     nube)         fase nube nube ;;
     tailnet)      fase tailnet aprovisionamiento/nube/unir-tailscale.sh ;;
-    esperar)      fase esperar "${ANSIBLE[@]}" "${LIM[@]}" configuracion/esperar.yml ;;
+    esperar)      fase esperar esperar ;;
     aplicar)      fase aplicar "${ANSIBLE[@]}" "${LIM[@]}" configuracion/site.yml ;;
     idempotencia) fase idempotencia idempotencia ;;
     verificar)    fase verificar "${ANSIBLE[@]}" "${VLIM[@]}" pruebas/verificar.yml ;;
