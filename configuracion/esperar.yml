@@ -1,0 +1,12 @@
+---
+# Espera a que todas las VMs del inventario respondan por SSH (Linux y Windows) antes de aplicar.
+# Lo usa scripts/crear.sh (make crear, #72). Solo lee: no cambia nada en los hosts.
+#   ansible-playbook configuracion/esperar.yml -e entorno=dev [-e espera_segundos=1800]
+- name: Esperar a que todas las VMs respondan
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: La VM responde por SSH
+      ansible.builtin.wait_for_connection:
+        timeout: "{{ espera_segundos | default(1800) | int }}"
+        sleep: 10

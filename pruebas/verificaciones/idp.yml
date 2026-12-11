@@ -3,15 +3,24 @@
 # OIDC del realm responde por el 443 (nginx → Keycloak) y anuncia el emisor público y el login con
 # PKCE S256 que esperan el portal y el monitoreo (docs/contratos/oidc.md). Solo lectura, sin
 # credenciales. La usa pruebas/verificar.yml (U8).
+# Corre en localhost: si idp01 queda fuera de --limit (#90), se anota como omitida.
 - name: "Verificación funcional: IdP"
   hosts: localhost
   connection: local
   gather_facts: false
   vars:
-    idp_host: "{{ hostvars[groups['idp'] | first].ansible_host }}"
+    idp_inv: "{{ groups['idp'] | first }}"
+    idp_host: "{{ hostvars[idp_inv].ansible_host }}"
     emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
+    en_limite: "{{ query('inventory_hostnames', ansible_limit | default('all')) }}"
   tasks:
+    - name: "Fuera del límite: el IdP no se verifica"
+      ansible.builtin.set_fact:
+        verificacion_omitidas: "{{ verificacion_omitidas | default([]) + ['IdP (' ~ idp_inv ~ ')'] }}"
+      when: idp_inv not in en_limite
+
     - name: Verificar IdP
+      when: idp_inv in en_limite
       block:
         # El certificado es autofirmado y su nombre es sso.<dominio>, no el del host: no se valida
         # aquí (lo validan el portal y el monitoreo con la CA que copian de idp01).
@@ -35,10 +44,10 @@
         - name: Anotar la falla
           ansible.builtin.set_fact:
             verificacion_fallas: >-
-              {{ verificacion_fallas | default([]) + ['IdP: ' ~ ansible_failed_task.name
-                 ~ ' → ' ~ (ansible_failed_result.msg | default('falló'))] }}
+              {{ verificacion_fallas | default([]) + ['IdP (' ~ idp_inv ~ ', ' ~ idp_host ~ '): '
+                 ~ ansible_failed_task.name ~ ' → ' ~ (ansible_failed_result.msg | default('falló'))] }}
 
         - name: Detener aquí si la verificación se corre sola
           ansible.builtin.fail:
-            msg: "{{ ansible_failed_result.msg | default('falló') }}"
+            msg: "{{ verificacion_fallas | last }}"
           when: not (verificar_todo | default(false) | bool)

@@ -12,6 +12,19 @@
   tasks:
     - name: Verificar NAS
       block:
+        # Sin esto, si nas01 no responde el rescue no se ejecuta y verificar.yml se detiene aquí,
+        # sin correr LDAP, IdP, correo ni portal (sugerencia de la revisión del #63).
+        - name: "Comprobar si nas01 responde"
+          ansible.builtin.ping:
+          ignore_unreachable: true
+          register: alcanzable
+
+        - name: "La VM nas01 responde por SSH"
+          ansible.builtin.assert:
+            that: not (alcanzable.unreachable | default(false))
+            fail_msg: "{{ inventory_hostname }} no responde: {{ alcanzable.msg | default('inalcanzable') }}"
+            quiet: true
+
         - name: "Leer el estado del arreglo"
           ansible.builtin.slurp:
             src: "/sys/block/{{ nas_md }}/md/{{ item }}"

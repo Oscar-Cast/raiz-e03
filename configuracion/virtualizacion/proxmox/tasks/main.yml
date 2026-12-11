@@ -14,3 +14,10 @@
   loop_control:
     loop_var: ct
     label: "{{ ct.vmid }} {{ ct.nombre }}"
+
+- name: Servicio DNS interno en su contenedor
+  ansible.builtin.include_tasks: dns.yml
+  loop: "{{ hv_contenedores | selectattr('servicio', 'defined') | selectattr('servicio', 'eq', 'dns') }}"
+  loop_control:
+    loop_var: ct
+    label: "{{ ct.vmid }} {{ ct.nombre }}"
