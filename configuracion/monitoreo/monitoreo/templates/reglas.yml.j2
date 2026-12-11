@@ -116,3 +116,29 @@ groups:
           resumen: "{{ $labels.servicio }} no resuelve en {{ $labels.instance }}"
           descripcion: "{{ $labels.servicio }} no respondió o no dio la IP del inventario para el nombre de prueba."
 {% endraw %}
+
+      # U4/U7: el respaldo diario de la base de trazabilidad (nube-db01, ADR 0015) no sale bien desde
+      # hace más de {{ mon_respaldo_max_horas }} h. nube-db01 deja la hora del último bueno en el textfile de
+      # node_exporter. Con la nube apagada no hay métrica y no salta: eso ya lo avisa HostCaido.
+      - alert: RespaldoTrazabilidadViejo
+        expr: time() - raiz_respaldo_ultimo_exito_segundos > {{ mon_respaldo_max_horas }} * 3600
+        for: 10m
+        labels:
+          severidad: aviso
+        annotations:
+{% raw %}
+          resumen: "El respaldo de la base de trazabilidad no sale bien desde hace {{ $value | humanizeDuration }}"
+          descripcion: "Último respaldo bueno en {{ $labels.instance }} hace {{ $value | humanizeDuration }}. Revisa `journalctl -u raiz-respaldo` en nube-db01."
+{% endraw %}
+
+      # nube-db01 está encendida (su agente responde) pero nunca ha dejado la métrica: el respaldo no
+      # ha corrido ni una vez en {{ mon_respaldo_max_horas }} h. Alerta aparte (promtool avisa de dos reglas
+      # con el mismo nombre).
+      - alert: RespaldoTrazabilidadAusente
+        expr: absent(raiz_respaldo_ultimo_exito_segundos) and on () up{job="nodos", instance=~"nube-db01.*"} == 1
+        for: {{ mon_respaldo_max_horas }}h
+        labels:
+          severidad: aviso
+        annotations:
+          resumen: "nube-db01 está encendida y no hay ningún respaldo de la base en {{ mon_respaldo_max_horas }} h"
+          descripcion: "No existe raiz_respaldo_ultimo_exito_segundos. Revisa `systemctl status raiz-respaldo.timer` y `journalctl -u raiz-respaldo` en nube-db01."

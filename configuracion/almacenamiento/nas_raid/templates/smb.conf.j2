@@ -28,3 +28,17 @@
    browseable = yes
 
 {% endfor %}
+{% for r in nas_recursos_servicio %}
+[{{ r.nombre }}]
+   comment = {{ r.comentario }}
+   path = {{ nas_raid_montaje }}/compartidos/{{ r.nombre }}
+   valid users = @{{ r.grupo }} @{{ nas_grupo_admin }}
+   read only = yes
+   write list = @{{ r.grupo }}
+   create mask = 0640
+   directory mask = 2750
+   inherit acls = yes
+   browseable = no
+   server smb encrypt = required
+
+{% endfor %}

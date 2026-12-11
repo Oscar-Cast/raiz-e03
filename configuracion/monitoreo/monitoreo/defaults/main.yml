@@ -42,6 +42,7 @@ mon_servicios_dns:
 # Umbrales de alertas
 mon_caido_tras: 2m           # tiempo sin responder antes de alertar
 mon_disco_libre_min: 0.15     # alerta si queda menos del 15 % libre
+mon_respaldo_max_horas: 26   # respaldo diario de la base (#101): alerta si el último bueno tiene más horas
 
 # Alertas por correo (U3, contrato en docs/contratos/correo.md): se envían por el 587 del correo
 # Linux (ben-coa-mail01, MX de mail.litoralcafe.mx) con STARTTLS obligatorio y la cuenta de servicio

@@ -25,6 +25,18 @@ nas_compartidos:
 nas_grupo_lectura: calidad-exportacion   # solo lectura de las evidencias de las tres plantas (ficha 4)
 nas_grupo_admin: ti                      # lectura y escritura en todo
 
+# --- Recursos de servicio (no de una planta). Solo su grupo escribe, TI solo lee (para restaurar) y
+# nadie más entra; SMB 3 con cifrado obligatorio y fuera de la lista de recursos. Van dentro de
+# compartidos/, así el rsnapshot diario los versiona. `dias`: los archivos con más días desde su
+# última modificación se borran del recurso (systemd-tmpfiles, una vez al día); sus versiones siguen
+# en los respaldos de rsnapshot (hasta 6 meses).
+# respaldos-db: nube-db01 deja aquí el respaldo diario de la base de trazabilidad (#101, ADR 0015).
+nas_recursos_servicio:
+  - nombre: respaldos-db
+    grupo: respaldo-db
+    dias: 14
+    comentario: Respaldos de la base de trazabilidad (nube-db01)
+
 # Cuentas de Samba locales (sin directorio: ver README, "Cuentas"). Cada una es un usuario del
 # sistema sin shell ni inicio de sesión, en los grupos que dan acceso a los recursos.
 # nas-prueba demuestra el montaje desde Linux y Windows (pruebas/nas-montaje.yml).
@@ -32,6 +44,10 @@ nas_usuarios_smb:
   - usuario: nas-prueba
     grupos: [planta-coatepec]
     password: "{{ vault_nas_prueba_password }}"
+  # Cuenta de servicio del respaldo de la base (nube-db01, #101): solo entra a respaldos-db
+  - usuario: svc-respaldo-db
+    grupos: [respaldo-db]
+    password: "{{ vault_nas_respaldo_db_password }}"
 
 # --- Respaldos versionados con rsnapshot (instantáneas con enlaces duros)
 nas_respaldo_retencion:

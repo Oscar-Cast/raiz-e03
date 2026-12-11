@@ -27,6 +27,8 @@ se entera de las fallas cuando alguien se queja). Decisión en
    | `RaidDegradado` | un arreglo md perdió un disco (U4) | crítica |
    | `ServicioWebCaido` | el endpoint de salud no da 2xx o reporta una dependencia caída | crítica |
    | `DnsCaido` | el DNS interno no responde o no da la IP del inventario por 2 min (U6) | crítica |
+   | `RespaldoTrazabilidadViejo` | el último respaldo bueno de la base (nube-db01) tiene más de 26 h, por 10 min. Con la nube apagada no hay métrica y no salta (#101) | aviso |
+   | `RespaldoTrazabilidadAusente` | nube-db01 está encendida (su agente responde) y no hay ningún respaldo en 26 h (#101) | aviso |
    | `MonitoreoDegradado` | Prometheus, Alertmanager o blackbox no responden por 2 min | crítica |
    | `SinSondeos` | no hay resultados de ping por 5 min (el monitoreo está ciego) | crítica |
    | `Watchdog` | siempre activa; prueba que la cadena funciona (no manda correo) | ninguna |

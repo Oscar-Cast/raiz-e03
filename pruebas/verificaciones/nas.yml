@@ -7,7 +7,7 @@
   vars:
     nas_md: md0
     nas_montaje: /srv/nas
-    nas_recursos: [coatepec, huatusco, cordoba]
+    nas_recursos: [coatepec, huatusco, cordoba, respaldos-db]
     nas_activos: "{{ nas_raid_discos | default([1, 2, 3]) | length }}"   # inventario/host_vars del NAS
   tasks:
     - name: Verificar NAS
@@ -49,7 +49,7 @@
           changed_when: false
           failed_when: montaje.stdout != '/dev/' ~ nas_md
 
-        - name: "Samba publica los recursos de las tres plantas sobre el arreglo"
+        - name: "Samba publica los recursos de las plantas y el de respaldos de la base sobre el arreglo"
           ansible.builtin.command: testparm --suppress-prompt --section-name {{ item }} --parameter-name path
           loop: "{{ nas_recursos }}"
           register: recurso
@@ -84,6 +84,34 @@
           ansible.builtin.assert:
             that: smb_sesion.stdout == 'propio=0 ajeno=negado'
             fail_msg: "smbclient: {{ smb_sesion.stdout | default('sin salida') }} (se esperaba propio=0 ajeno=negado)"
+            quiet: true
+
+        # Cuenta de servicio del respaldo de la base (#101): entra a respaldos-db por SMB 3 cifrado
+        # y no a una planta. Solo lista: no escribe nada.
+        - name: "Iniciar sesión por SMB con la cuenta del respaldo de la base"
+          ansible.builtin.shell: |
+            set -u
+            IFS= read -r NAS_CLAVE
+            f=$(mktemp); trap 'rm -f "$f"' EXIT
+            printf 'username=svc-respaldo-db\npassword=%s\n' "$NAS_CLAVE" > "$f"
+            smbclient --authentication-file="$f" -m SMB3 --client-protection=encrypt //localhost/respaldos-db -c ls >/dev/null 2>&1; propio=$?
+            salida=$(smbclient --authentication-file="$f" -m SMB3 --client-protection=encrypt //localhost/coatepec -c ls 2>&1)
+            case $salida in
+              *NT_STATUS_ACCESS_DENIED*) ajeno=negado ;;
+              *) ajeno=otra-falla ;;
+            esac
+            echo "propio=$propio ajeno=$ajeno"
+          args:
+            stdin: "{{ vault_nas_respaldo_db_password }}"
+          register: smb_respaldo
+          changed_when: false
+          failed_when: false
+          no_log: true
+
+        - name: "La cuenta del respaldo entra a respaldos-db y no a coatepec"
+          ansible.builtin.assert:
+            that: smb_respaldo.stdout == 'propio=0 ajeno=negado'
+            fail_msg: "smbclient: {{ smb_respaldo.stdout | default('sin salida') }} (se esperaba propio=0 ajeno=negado)"
             quiet: true
 
         - name: "Leer el estado de Samba y de los timers de respaldo"

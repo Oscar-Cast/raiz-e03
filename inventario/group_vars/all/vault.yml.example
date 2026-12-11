@@ -22,3 +22,4 @@ vault_correo_monitoreo_password: <SECRETO>    # cuenta de envío monitoreo@ (ale
 vault_db_password: <SECRETO>
 vault_tailscale_authkey: <SECRETO>              # tskey-auth-... reutilizable, tag:raiz; caduca ≤ 90 días (make crear, #72)
 vault_nas_prueba_password: <SECRETO>         # cuenta de Samba nas-prueba del NAS (U4, pruebas/nas-montaje.yml)
+vault_nas_respaldo_db_password: <SECRETO>    # cuenta de Samba svc-respaldo-db del NAS (respaldo de la base, #101)
