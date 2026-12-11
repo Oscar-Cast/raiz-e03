@@ -1,15 +1,24 @@
 ---
 # Verificación funcional del portal (U7). La usan pruebas/carga-portal.yml (antes de cargar) y
 # pruebas/verificar.yml (U8: comprobar una reconstrucción). Corre en el nodo de control.
+# Como corre en localhost, si nube-app01 queda fuera de --limit (#90) se anota como omitida.
 - name: "Verificación funcional: portal"
   hosts: localhost
   connection: local
   gather_facts: false
   vars:
-    portal_url: "http://{{ hostvars[groups['app'] | first].ansible_host }}"
+    portal_inv: "{{ groups['app'] | first }}"
+    portal_url: "http://{{ hostvars[portal_inv].ansible_host }}"
     portal_lote: LC-HUA-2026-001
+    en_limite: "{{ query('inventory_hostnames', ansible_limit | default('all')) }}"
   tasks:
+    - name: "Fuera del límite: el portal no se verifica"
+      ansible.builtin.set_fact:
+        verificacion_omitidas: "{{ verificacion_omitidas | default([]) + ['portal (' ~ portal_inv ~ ')'] }}"
+      when: portal_inv not in en_limite
+
     - name: Verificar portal
+      when: portal_inv in en_limite
       block:
         - name: "/salud responde ok y con la base de datos conectada"
           ansible.builtin.uri:
