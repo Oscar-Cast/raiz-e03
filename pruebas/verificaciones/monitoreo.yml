@@ -10,6 +10,7 @@
     prom: http://127.0.0.1:9090
     emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
     web: "{{ inventory_hostname ~ '.' ~ dominio_interno if entorno == 'final' else inventory_hostname }}"
+    en_limite: "{{ query('inventory_hostnames', ansible_limit | default('all')) }}"
   tasks:
     - name: Verificar monitoreo
       block:
@@ -45,11 +46,24 @@
             return_content: true
           register: caidos
 
-        - name: "Ningún host ni agente está caído"
+        # Con --limit (#90) solo se exige que estén arriba los hosts del límite; los caídos de
+        # fuera (p. ej. Córdoba apagada al grabar) se anotan como omitidos, no como falla.
+        - name: "Caídos fuera del límite: se omiten"
+          ansible.builtin.set_fact:
+            verificacion_omitidas: >-
+              {{ verificacion_omitidas | default([]) + ['monitoreo: ' ~ (fuera | map(attribute='metric.instance') | unique | sort | join(', '))
+                 ~ ' caídos (fuera del límite)'] }}
+          vars:
+            fuera: "{{ caidos.json.data.result | rejectattr('metric.instance', 'in', en_limite) | list }}"
+          when: fuera | length > 0
+
+        - name: "Ningún host ni agente del límite está caído"
           ansible.builtin.assert:
-            that: caidos.json.data.result | length == 0
-            fail_msg: "Caídos: {% for r in caidos.json.data.result %}{{ r.metric.job }} {{ r.metric.instance }}; {% endfor %}"
+            that: dentro | length == 0
+            fail_msg: "Caídos: {% for r in dentro %}{{ r.metric.job }} {{ r.metric.instance }}; {% endfor %}"
             quiet: true
+          vars:
+            dentro: "{{ caidos.json.data.result | selectattr('metric.instance', 'in', en_limite) | list }}"
 
         - name: "Prometheus (9090) no se alcanza sin pasar por el inicio de sesión"
           ansible.builtin.wait_for:

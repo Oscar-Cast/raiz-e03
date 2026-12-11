@@ -2,15 +2,25 @@
 # Verificación funcional de Active Directory (ben-cor-dc01) desde el nodo de control, sin
 # credenciales: los puertos del DC responden y el rootDSE anuncia el dominio de la ficha.
 # La usan pruebas/carga-ad.yml y pruebas/verificar.yml (U8).
+# Corre en localhost, así que --limit no la salta sola: si el DC queda fuera del límite (#90), se
+# anota como omitida en lugar de probarse.
 - name: "Verificación funcional: Active Directory"
   hosts: localhost
   connection: local
   gather_facts: false
   vars:
-    ad_host: "{{ hostvars[groups['ad'] | first].ansible_host }}"
+    ad_inv: "{{ groups['ad'] | first }}"
+    ad_host: "{{ hostvars[ad_inv].ansible_host }}"
     ad_dn_esperado: "DC={{ dominio_ad.split('.') | join(',DC=') }}"
+    en_limite: "{{ query('inventory_hostnames', ansible_limit | default('all')) }}"
   tasks:
+    - name: "Fuera del límite: AD no se verifica"
+      ansible.builtin.set_fact:
+        verificacion_omitidas: "{{ verificacion_omitidas | default([]) + ['AD (' ~ ad_inv ~ ')'] }}"
+      when: ad_inv not in en_limite
+
     - name: Verificar AD
+      when: ad_inv in en_limite
       block:
         - name: "LDAP (389), Kerberos (88) y SMB (445) aceptan conexiones"
           ansible.builtin.wait_for:

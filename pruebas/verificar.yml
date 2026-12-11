@@ -51,12 +51,20 @@
   connection: local
   gather_facts: false
   vars:
-    fallas: >-
-      {{ (groups['all'] + ['localhost']) | map('extract', hostvars)
-         | selectattr('verificacion_fallas', 'defined') | map(attribute='verificacion_fallas') | flatten }}
+    verificados: "{{ (groups['all'] + ['localhost']) | map('extract', hostvars) }}"
+    fallas: "{{ verificados | selectattr('verificacion_fallas', 'defined') | map(attribute='verificacion_fallas') | flatten }}"
+    # Con --limit (#90): lo que quedó fuera no se probó. Se dice, pero no es falla.
+    omitidas: "{{ verificados | selectattr('verificacion_omitidas', 'defined') | map(attribute='verificacion_omitidas') | flatten }}"
+    # Los plays de hosts fuera del límite los salta Ansible; los que corren en localhost los anotan.
+    fuera: "{{ groups['all'] | difference(query('inventory_hostnames', ansible_limit | default('all'))) | sort }}"
+    aviso_limite: >-
+      {{ (' (límite: ' ~ ansible_limit ~ '; hosts sin verificar: ' ~ (fuera | join(', ') or 'ninguno')
+          ~ '; omitidas: ' ~ (omitidas | join('; ') or 'ninguna') ~ ')') if ansible_limit is defined else '' }}
   tasks:
     - name: Todas las verificaciones pasaron
       ansible.builtin.assert:
         that: fallas | length == 0
-        fail_msg: "Fallaron {{ fallas | length }}: {{ fallas }}"
-        success_msg: "OK: monitoreo, NAS, hipervisor, AD, LDAP, IdP, correo y portal funcionan"
+        fail_msg: "Fallaron {{ fallas | length }}: {{ fallas }}{{ aviso_limite }}"
+        success_msg: >-
+          {{ 'OK: monitoreo, NAS, hipervisor, AD, LDAP, IdP, correo y portal funcionan' if ansible_limit is not defined
+             else 'OK: pasó todo lo que está dentro del límite' ~ aviso_limite }}
