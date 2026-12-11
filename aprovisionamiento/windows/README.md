@@ -53,6 +53,25 @@ Si la VM ya existe, no la toca. El adaptador puente se elige solo (la tarjeta f�
 omisión, p. ej. el Wi-Fi); se puede fijar con `-Puente` o con la clave `Puente` de `maquinas.psd1`. Antes de recrear una VM real, borra su nodo viejo en la consola de
 Tailscale (si no, entra como `<host>-1` y el script falla a propósito).
 
+## Lanzarlo por SSH (orquestador, #72)
+
+Una sesión SSH a Windows no tiene escritorio y estas VMs deben arrancar con ventana. Por eso el
+orquestador no llama a `crear-vm.ps1` directo, sino a `lanzar-remoto.ps1` con los mismos parámetros:
+
+```powershell
+ssh fatim@honeyclown "powershell -NoProfile -ExecutionPolicy Bypass -File C:\raiz-e03\aprovisionamiento\windows\lanzar-remoto.ps1 -Nombre ben-cor-dc01"
+```
+
+1. Guarda los secretos de la sesión SSH (`RAIZ_WIN_ANSIBLE_PASSWORD`, `TS_AUTHKEY`) en
+   `%LOCALAPPDATA%\raiz\remoto\<trabajo>` (solo el usuario y SYSTEM la leen).
+2. Registra la tarea `\RAIZ\crear <host>` de tipo *Interactive*: corre en la sesión de escritorio
+   ya iniciada, sin guardar la contraseña de Windows, y la dispara.
+3. La tarea lee el archivo, **lo borra** y llama a `crear-vm.ps1`; la VM abre su ventana en el escritorio.
+4. El avance se ve por SSH; al final borra la tarea y sale con el código de `crear-vm.ps1`.
+
+Requiere la sesión de Windows de Fátima **iniciada** (bloqueada sirve). Si no lo está, la tarea no
+arranca y el script lo dice en menos de un minuto.
+
 ## Secretos
 
 Solo por variables de entorno. Viajan a la VM como guest properties `TRANSIENT,RDONLYGUEST` escritas
