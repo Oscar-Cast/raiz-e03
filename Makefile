@@ -72,3 +72,13 @@ nube-tailscale: ## Une la nube a la tailnet (con TS_AUTHKEY sin enlaces; si no, 
 
 nube-destruir: ## Destruye los recursos de nube
 	$(NUBE) && terraform destroy -var equipo=$(EQUIPO)
+
+.PHONY: nube-encender nube-apagar nube-estado
+nube-encender: ## Enciende la nube (db01 y luego app01) y espera a que responda
+	EQUIPO=$(EQUIPO) ./scripts/nube-energia.sh encender
+
+nube-apagar: ## Apaga la nube con deallocate (deja de cobrar cómputo)
+	EQUIPO=$(EQUIPO) ./scripts/nube-energia.sh apagar
+
+nube-estado: ## Estado de energía de las VMs de nube
+	EQUIPO=$(EQUIPO) ./scripts/nube-energia.sh estado
