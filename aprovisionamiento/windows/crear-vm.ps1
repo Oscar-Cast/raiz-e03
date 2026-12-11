@@ -102,14 +102,9 @@ if (-not (Test-Vm $base) -or -not ((& $vbm showvminfo $base --machinereadable) -
 if ((& $vbm showvminfo $base --machinereadable) -match '^"SATA-[1-9]\d*-\d+"="(?!emptydrive|none)') {
   throw "La base $base quedó con un DVD puesto (los clones no arrancarían): rehazla con crear-base.ps1 -Tipo $tipo -Reconstruir"
 }
-if (-not $Puente) {
-  # La misma tarjeta que usa la otra Windows de esta laptop
-  foreach ($otra in 'ben-cor-dc01', 'ben-cor-mail01') {
-    $Puente = ((& $vbm showvminfo $otra --machinereadable 2>$null) | Select-String '^bridgeadapter2="(.*)"').Matches.Groups[1].Value
-    if ($Puente) { break }
-  }
-  if (-not $Puente) { throw 'No pude deducir la tarjeta puente de las otras VMs; usa -Puente <nombre>' }
-}
+if (-not $Puente) { $Puente = $m.Puente }  # opcional en maquinas.psd1
+if (-not $Puente) { $Puente = Get-TarjetaPuente }  # la que lleva la ruta por omisión (desde vacío no hay otra VM de la cual copiarla)
+Write-Host "Adaptador puente: $Puente"
 
 $tiempos = @{ crear = 0; instalar = 0; preparar = 0 }
 $total = [Diagnostics.Stopwatch]::StartNew()

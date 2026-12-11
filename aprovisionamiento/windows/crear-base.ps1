@@ -89,7 +89,7 @@ function New-Base {
     $plantilla = Join-Path $PSScriptRoot 'base-postinstall.cmd'
     Invoke-Vbm unattended install $base --iso=$Iso --image-index=$imagen `
       --user=ansible --full-user-name=ansible --password=$temporal --admin-password=$temporal `
-      --hostname="raiz-base.local" --language=es-ES --locale=es_MX --country=MX `
+      --hostname="raiz-base.lab.litoralcafe.mx" --language=es-ES --locale=es_MX --country=MX `
       --time-zone=America/Mexico_City --install-additions `
       --post-install-template=$plantilla | Out-Null
     Invoke-Vbm startvm $base --type $Ventana | Out-Null

@@ -49,7 +49,8 @@ powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\windows\crear-vm.ps
 
 Código de salida 0 solo si la VM quedó preparada. Cada corrida agrega una línea a
 `%USERPROFILE%\VirtualBox VMs\tiempos.csv` (`fecha,nombre,perfil,crear_s,instalar_s,preparar_s,total_s,estado`).
-Si la VM ya existe, no la toca. Antes de recrear una VM real, borra su nodo viejo en la consola de
+Si la VM ya existe, no la toca. El adaptador puente se elige solo (la tarjeta física con la ruta por
+omisión, p. ej. el Wi-Fi); se puede fijar con `-Puente` o con la clave `Puente` de `maquinas.psd1`. Antes de recrear una VM real, borra su nodo viejo en la consola de
 Tailscale (si no, entra como `<host>-1` y el script falla a propósito).
 
 ## Secretos

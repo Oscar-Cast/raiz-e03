@@ -18,6 +18,28 @@ function Invoke-Vbm {
 function Test-Vm([string]$vm) { [bool]((& $vbm list vms) -match "^`"$([regex]::Escape($vm))`" ") }
 function Test-Encendida([string]$vm) { [bool]((& $vbm list runningvms) -match "^`"$([regex]::Escape($vm))`" ") }
 
+# Tarjeta física para el adaptador puente: la que lleva la ruta por omisión con mejor métrica
+# (ruta + interfaz), entre las que VirtualBox puede usar de puente y están encendidas. Así funciona
+# desde vacío, sin copiarla de otra VM. Se descartan las virtuales (Hyper-V/WSL, VPN, Tailscale).
+function Get-TarjetaPuente {
+  $puentes = @{}; $nombre = $null
+  foreach ($l in (& $vbm list bridgedifs)) {
+    if ("$l" -match '^Name:\s+(.*)$') { $nombre = $Matches[1].Trim() }
+    elseif ("$l" -match '^Status:\s+Up' -and $nombre) { $puentes[$nombre] = $true }
+  }
+  $rutas = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ForEach-Object {
+    $ip = Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue
+    $tarjeta = Get-NetAdapter -InterfaceIndex $_.ifIndex -ErrorAction SilentlyContinue
+    if ($tarjeta -and $tarjeta.Status -eq 'Up' -and $puentes.ContainsKey($tarjeta.InterfaceDescription) -and
+        $tarjeta.InterfaceDescription -notmatch 'Hyper-V|VirtualBox|VPN|TAP|Tailscale|WireGuard') {
+      [pscustomobject]@{ Tarjeta = $tarjeta.InterfaceDescription; Metrica = $_.RouteMetric + $ip.InterfaceMetric }
+    }
+  }
+  $mejor = $rutas | Sort-Object Metrica | Select-Object -First 1
+  if (-not $mejor) { throw 'No encontré una tarjeta física con salida a la red para el puente: conecta la laptop o usa -Puente <nombre> (VBoxManage list bridgedifs)' }
+  $mejor.Tarjeta
+}
+
 function Get-Propiedad([string]$vm, [string]$ruta) {
   $ErrorActionPreference = 'Continue'
   foreach ($l in (& $vbm guestproperty get $vm $ruta 2>$null)) { if ("$l" -match '^Value: (.*)$') { return $Matches[1] } }
