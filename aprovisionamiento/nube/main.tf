@@ -72,6 +72,14 @@ variable "portal_publico" {
 provider "azurerm" {
   features {}
   subscription_id = var.suscripcion
+  # La cuenta de respaldos no acepta llaves compartidas (#74): el plano de datos va con Entra ID.
+  storage_use_azuread = true
+}
+
+variable "respaldo_dias" {
+  description = "Días que se conservan los respaldos de la base en Blob (#74)"
+  type        = number
+  default     = 30
 }
 
 locals {
@@ -217,6 +225,17 @@ resource "azurerm_linux_virtual_machine" "vm" {
     version   = "latest"
   }
 
+  # Identidad administrada solo en nube-db01: con ella sube los respaldos a Blob sin llaves ni
+  # contraseñas (#74). La app no la necesita. Asignada por el usuario (no la del sistema) para que
+  # su principal_id se conozca al planear y el permiso se cree en la misma corrida.
+  dynamic "identity" {
+    for_each = each.key == "nube-db01" ? [1] : []
+    content {
+      type         = "UserAssigned"
+      identity_ids = [azurerm_user_assigned_identity.db01.id]
+    }
+  }
+
   custom_data = base64encode(templatefile("${path.module}/cloud-init.yaml.tftpl", {
     nombre          = each.key
     usuarios_github = var.usuarios_github
@@ -235,6 +254,73 @@ resource "azapi_update_resource" "etiquetas_disco_so" {
   depends_on = [azurerm_linux_virtual_machine.vm]
 }
 
+# --- Respaldos de la base de trazabilidad (#74, U4/U7) ---------------------------------------
+# Cuenta privada: sin acceso anónimo, sin llaves compartidas (solo Entra ID) y TLS 1.2. Los nombres
+# de cuentas de almacenamiento no admiten guiones: raiz<equipo>nuberesp (registro-ficha U7).
+resource "azurerm_storage_account" "respaldos" {
+  name                            = "raiz${var.equipo}nuberesp"
+  resource_group_name             = azurerm_resource_group.nube.name
+  location                        = azurerm_resource_group.nube.location
+  account_tier                    = "Standard"
+  account_replication_type        = "LRS"
+  min_tls_version                 = "TLS1_2"
+  allow_nested_items_to_be_public = false
+  shared_access_key_enabled       = false
+  default_to_oauth_authentication = true
+  tags                            = local.etiquetas
+
+  # Un respaldo borrado (por error o desde una db01 comprometida) se recupera durante 7 días.
+  blob_properties {
+    delete_retention_policy {
+      days = 7
+    }
+    container_delete_retention_policy {
+      days = 7
+    }
+  }
+}
+
+resource "azurerm_storage_container" "respaldos" {
+  name                  = "trazabilidad"
+  storage_account_id    = azurerm_storage_account.respaldos.id
+  container_access_type = "private"
+}
+
+# Ciclo de vida: a "cool" a los 7 días y se borran a los respaldo_dias.
+resource "azurerm_storage_management_policy" "respaldos" {
+  storage_account_id = azurerm_storage_account.respaldos.id
+  rule {
+    name    = "retencion-trazabilidad"
+    enabled = true
+    filters {
+      prefix_match = ["${azurerm_storage_container.respaldos.name}/"]
+      blob_types   = ["blockBlob"]
+    }
+    actions {
+      base_blob {
+        tier_to_cool_after_days_since_modification_greater_than = 7
+        delete_after_days_since_modification_greater_than       = var.respaldo_dias
+      }
+    }
+  }
+}
+
+# Identidad de nube-db01: solo puede escribir y leer blobs en ESE contenedor. Es la única identidad
+# de la VM, así que el servicio de metadatos (IMDS) la usa sin indicar client_id.
+resource "azurerm_user_assigned_identity" "db01" {
+  name                = "raiz-${var.equipo}-nube-db01-id"
+  location            = azurerm_resource_group.nube.location
+  resource_group_name = azurerm_resource_group.nube.name
+  tags                = local.etiquetas
+}
+
+resource "azurerm_role_assignment" "db01_respaldos" {
+  scope                = azurerm_storage_container.respaldos.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_user_assigned_identity.db01.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
 output "prefijo" { value = local.prefijo }
 
 output "vms" {
@@ -247,4 +333,9 @@ output "grupo_recursos" { value = azurerm_resource_group.nube.name }
 output "portal_url" {
   description = "URL pública del portal (#73); null si portal_publico = false"
   value       = var.portal_publico ? "https://${azurerm_public_ip.portal[0].fqdn}" : null
+}
+
+output "respaldo_blob" {
+  description = "Destino de los respaldos de la base (#74)"
+  value       = "https://${azurerm_storage_account.respaldos.name}.blob.core.windows.net/${azurerm_storage_container.respaldos.name}"
 }

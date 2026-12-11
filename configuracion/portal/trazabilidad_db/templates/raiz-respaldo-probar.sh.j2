@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Administrado por Ansible (rol trazabilidad_db, #74). Prueba de restauración:
+# baja de BLOB el respaldo más reciente (no el local: así se prueba la copia fuera de la VM), lo
+# restaura en una base temporal, compara los lotes con la base viva y borra la temporal.
+# Imprime el tiempo total (RTO de la base para el runbook, #87).
+set -euo pipefail
+umask 077
+BASE={{ trazabilidad_db_nombre }}
+PRUEBA="${BASE}_restaurada"
+BLOB={{ trazabilidad_respaldo_blob_url }}
+tmp="$(mktemp -d)"; chmod 0755 "$tmp"
+limpiar() { runuser -u postgres -- dropdb --if-exists "$PRUEBA" 2>/dev/null || true; rm -rf "$tmp"; }
+trap limpiar EXIT
+inicio=$(date +%s)
+
+curl -fsS -H Metadata:true \
+  "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://storage.azure.com/" \
+  | python3 -c 'import json,sys; print("Authorization: Bearer " + json.load(sys.stdin)["access_token"])' > "$tmp/auth"
+H=(-H @"$tmp/auth" -H "x-ms-version: 2021-08-06")
+
+ultimo="$(curl -fsS "${H[@]}" "$BLOB?restype=container&comp=list&prefix=$BASE-" | python3 -c '
+import sys, xml.etree.ElementTree as ET
+n = sorted(b.findtext("Name") for b in ET.parse(sys.stdin).getroot().iter("Blob"))
+print(n[-1] if n else "")')"
+[[ -n "$ultimo" ]] || { echo "No hay respaldos en $BLOB"; exit 1; }
+echo "== Último respaldo en Blob: $ultimo"
+curl -fsS "${H[@]}" "$BLOB/$ultimo" -o "$tmp/r.dump"; chmod 0644 "$tmp/r.dump"
+
+echo "== Restaurando en $PRUEBA"
+runuser -u postgres -- dropdb --if-exists "$PRUEBA"
+runuser -u postgres -- createdb "$PRUEBA"
+runuser -u postgres -- pg_restore --no-owner --exit-on-error -d "$PRUEBA" "$tmp/r.dump"
+
+vivos=$(runuser -u postgres -- psql -tAX -d "$BASE" -c "SELECT count(*) FROM lotes")
+restaurados=$(runuser -u postgres -- psql -tAX -d "$PRUEBA" -c "SELECT count(*) FROM lotes")
+echo "   lotes: base viva=$vivos, restaurada=$restaurados"
+[[ "$restaurados" -gt 0 && "$restaurados" == "$vivos" ]] || { echo "FALLÓ: los lotes no coinciden"; exit 1; }
+echo "OK: restauración de $ultimo probada en $(( $(date +%s) - inicio )) s"

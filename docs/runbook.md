@@ -182,6 +182,27 @@ Además, revisa a mano:
 - El portal en `http://nube-app01` (`/salud` 200, consulta pública de un lote).
 - `pruebas/monitoreo-alerta.yml`: al apagar una VM se dispara `HostCaido` y llega el correo a `ti@`.
 
+## Respaldo y restauración de la base de trazabilidad (#74, ADR 0015)
+
+En nube-db01, a diario (01:30, o al encender si la nube estaba apagada): `pg_dump` → local, Blob y
+NAS (cuando exista el recurso). Desde ctl01:
+
+```
+make respaldo-ahora ENTORNO=dev    # respaldo inmediato; termina en "OK: respaldo ... en N s"
+make respaldo-probar ENTORNO=dev   # baja de Blob el último, lo restaura en una base temporal y compara lotes
+```
+
+**Restaurar de verdad** (la base se perdió o se dañó), en nube-db01 como root:
+1. Detén el portal para que no escriba: en nube-app01, `cd /opt/portal && docker compose stop portal`.
+2. Toma el respaldo más reciente de `/var/backups/trazabilidad/`. Si db01 es nueva, bájalo de Blob
+   con las mismas dos llamadas de `/usr/local/sbin/raiz-respaldo-probar` (token de IMDS y GET del
+   blob), o cópialo del NAS.
+3. `runuser -u postgres -- dropdb trazabilidad && runuser -u postgres -- createdb -O portal trazabilidad`
+4. `runuser -u postgres -- pg_restore --no-owner --role=portal -d trazabilidad <archivo>.dump`
+5. Arranca el portal (`docker compose start portal`) y revisa `http://nube-app01/salud`.
+
+Tiempo medido (RTO de la base): ver la tabla del #87.
+
 ## Destruir
 
 **Explícalo al equipo y espera la confirmación antes de ejecutar cualquiera de estos comandos.**
