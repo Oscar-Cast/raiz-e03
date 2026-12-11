@@ -6,7 +6,7 @@ PLAYBOOK := configuracion/site.yml
 VAULT    := $(if $(wildcard .vault_pass),--vault-password-file .vault_pass,--ask-vault-pass)
 ANSIBLE  := ansible-playbook -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT)
 
-.PHONY: ayuda deps ping lint probar aplicar crear destruir vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar carga verificar-servicios
+.PHONY: ayuda deps ping lint probar aplicar crear destruir vault-crear vault-editar nube-plan nube-aplicar nube-tailscale nube-destruir verificar carga verificar-servicios respaldo-ahora respaldo-probar
 
 ayuda: ## Muestra esta ayuda
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-20s %s\n",$$1,$$2}'
@@ -42,6 +42,12 @@ carga: ## (U2) Pruebas de carga: make carga SERVICIO=portal|nas|ad
 	@test -n "$(SERVICIO)" || (echo "Indica SERVICIO=portal|nas|ad"; exit 1)
 	@test -f pruebas/carga-$(SERVICIO).yml || (echo "No existe pruebas/carga-$(SERVICIO).yml"; exit 1)
 	$(ANSIBLE) pruebas/carga-$(SERVICIO).yml
+
+respaldo-ahora: ## (U4/U7) Respaldo inmediato de la base de trazabilidad (local, Blob y NAS)
+	ansible -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT) db -b -m ansible.builtin.command -a /usr/local/sbin/raiz-respaldo
+
+respaldo-probar: ## (U4/U7) Restaura el último respaldo de Blob en una base temporal y compara los lotes
+	ansible -i inventario/hosts.yml -e entorno=$(ENTORNO) $(VAULT) db -b -m ansible.builtin.command -a /usr/local/sbin/raiz-respaldo-probar
 
 verificar-servicios: ## (U8) Verificación funcional de todos los servicios
 	$(ANSIBLE) pruebas/verificar.yml

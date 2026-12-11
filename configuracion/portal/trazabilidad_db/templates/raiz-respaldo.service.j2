@@ -1,0 +1,9 @@
+# Administrado por Ansible (rol trazabilidad_db, #74)
+[Unit]
+Description=Respaldo de la base de trazabilidad (local, Blob y NAS)
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/raiz-respaldo
