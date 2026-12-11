@@ -48,6 +48,9 @@ Tailscale (100.64/10) ──80──▶ nube-app01: Caddy ──▶ portal:8080 
   pide uno nuevo, porque el certificado vive en la VM. Evitar más de 4 reconstrucciones completas
   de la nube por semana. Para ensayos sin internet público, `-e portal_fqdn_publico=` desactiva
   la publicación en Ansible y `-var portal_publico=false` en Terraform.
+- **Al aplicarlo por primera vez** cambia la dirección de salida de nube-app01, porque pasa de la salida
+  por omisión de Azure a la IP pública. Eso corta Tailscale **unos 2 minutos**, hasta que se reconecta.
+  No aplicarlo durante una demo.
 - **Superficie expuesta:** solo 80 y 443 de nube-app01. El portal ya corría como usuario sin
   privilegios, `read_only`, con `no-new-privileges`. Caddy va igual, además con `cap_drop: ALL`.
 - **Login desde la URL pública (pendiente, contrato con U5):** las páginas públicas de trazabilidad
