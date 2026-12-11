@@ -56,7 +56,9 @@
 
 - name: En dev, el nombre del correo Linux debe resolverse a su IP de Tailscale
   ansible.builtin.assert:
-    that: entorno in ['lan', 'final'] or correo_linux_ip_tailscale is match('^100\\.[0-9.]+$')
+    that: >-
+      entorno in ['lan', 'final'] or correo_linux_ip_tailscale
+      is match('^100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(\\.[0-9]{1,3}){2}$')
     fail_msg: >-
       El controlador no resolvió ben-coa-mail01 a una IP de Tailscale ("{{ correo_linux_ip_tailscale }}");
       se rechazaría el correo que entrega. Revisa MagicDNS o tailnet_sufijo.
