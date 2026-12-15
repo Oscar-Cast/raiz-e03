@@ -155,11 +155,13 @@
   no_log: true
 
 - name: Poner la contraseña del vault en las cuentas de servicio que no entran
-  ansible.builtin.include_tasks: servicio_password.yml
+  ansible.builtin.include_tasks: fijar_password.yml
   loop: "{{ ldap_bind_servicios.results | selectattr('rc', 'ne', 0) | map(attribute='item') | list }}"
   loop_control:
-    loop_var: ldap_servicio
-    label: "{{ ldap_servicio.nombre }}"
+    loop_var: ldap_cuenta
+    label: "{{ ldap_cuenta.nombre }}"
+  vars:
+    ldap_cuenta_dn: "cn={{ ldap_cuenta.nombre }},ou=servicios,{{ ldap_base_dn_rol }}"
 
 - name: DN de cada usuario
   ansible.builtin.set_fact:
@@ -195,6 +197,30 @@
   loop: "{{ ldap_usuarios }}"
   loop_control:
     label: "{{ item.uid }}"
+
+# Personas con password_var (la cuenta de prueba del SSO, #77): igual que las cuentas de servicio,
+# se comprueba que entren con la contraseña del vault y solo se fija si no entran (idempotente).
+- name: ¿Cada persona con contraseña en el vault entra con ella?
+  ansible.builtin.command:
+    cmd: ldapwhoami -x -H {{ ldap_uri }} -D {{ ldap_dn_usuarios[item.uid] }} -y /dev/stdin
+    stdin: "{{ lookup('vars', item.password_var) }}"
+    stdin_add_newline: false
+  loop: "{{ ldap_usuarios | selectattr('password_var', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.uid }}"
+  register: ldap_bind_personas
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Poner la contraseña del vault en las personas que no entran
+  ansible.builtin.include_tasks: fijar_password.yml
+  loop: "{{ ldap_bind_personas.results | selectattr('rc', 'ne', 0) | map(attribute='item') | list }}"
+  loop_control:
+    loop_var: ldap_cuenta
+    label: "{{ ldap_cuenta.uid }}"
+  vars:
+    ldap_cuenta_dn: "{{ ldap_dn_usuarios[ldap_cuenta.uid] }}"
 
 # Expiración: se busca como root (no anónimo) cada tmp- que AÚN no tenga pwdEndTime y solo a esas
 # se les escribe. Una cuenta ya fechada nunca se toca, aunque la corrida anterior se haya cortado.

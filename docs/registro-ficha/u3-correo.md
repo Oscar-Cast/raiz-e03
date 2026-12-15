@@ -15,3 +15,5 @@ Dueño: Fátima. Ver las reglas en [`../registro-ficha.md`](../registro-ficha.md
 | Listas de correo | Cada grupo de `ou=grupos` es `<grupo>@litoralcafe.mx` (`ti@` = grupo `ti`) | U3, ver `docs/contratos/correo.md` |
 | DNS de laboratorio del correo | unbound local en ben-coa-mail01 (`correo_linux_dns_lab`, apagado en `final`) | litoralcafe.mx no existe en internet (ADR 0007) |
 | Receptor de prueba del correo | `10.10.17.11:2525`, dominio `prueba.lab.litoralcafe.mx`, buzón `/var/mail/receptor-lab` (`correo_linux_receptor_lab`, apagado en `final`) | Simula al cliente europeo para verificar SPF/DKIM/DMARC (ADR 0007) |
+| Imagen base de ben-cor-mail01 | VM `raiz-base-ws2025-gui` (Windows Server 2025 con escritorio, generalizada con sysprep) con instantánea `base`; la crea `aprovisionamiento/windows/crear-base.ps1 -Tipo gui` | Los clones enlazados arrancan en minutos; hMailServer necesita escritorio (#70) |
+| Recursos de ben-cor-mail01 (VirtualBox) | 4 vCPU, 3072 MB de RAM, disco de 40 GB; adaptador 1 NAT con SSH en `127.0.0.1:2242`, adaptador 2 puente con la IP de la ficha | La ficha no fija tamaños; escritorio y hMailServer piden más RAM que el DC (#70) |
