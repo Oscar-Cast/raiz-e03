@@ -1,8 +1,11 @@
 # Administrado por Ansible (rol trazabilidad_db, #74)
 [Unit]
 Description=Respaldo de la base de trazabilidad (local, Blob y NAS)
-After=postgresql.service network-online.target
-Wants=network-online.target
+# tailscaled: la copia al NAS va por Tailscale. Al encender la nube, Persistent=true dispara el
+# respaldo pronto; así no corre antes de que el servicio exista (el script además reintenta, porque
+# conectar a la tailnet tarda un poco más que arrancar el servicio).
+After=postgresql.service network-online.target tailscaled.service
+Wants=network-online.target tailscaled.service
 
 [Service]
 Type=oneshot

@@ -16,8 +16,12 @@ trazabilidad_respaldo_dir: /var/backups/trazabilidad
 trazabilidad_respaldo_locales: 7                      # copias que se quedan en db01
 trazabilidad_respaldo_calendario: "*-*-* 01:30:00"    # Persistent=true: si la nube estaba apagada, corre al encender
 trazabilidad_respaldo_blob_url: "https://raiz{{ equipo }}nuberesp.blob.core.windows.net/trazabilidad"
-# NAS (#74, contrato con Abdel): vacío = desactivado. p. ej. //10.10.17.12/respaldos-db
+# NAS (#74, contrato #101 con Abdel): vacío = desactivado. Se fija en inventario/host_vars/nube-db01.yml.
+# Siempre por el nombre de Tailscale (//ben-coa-nas01/...): desde la VNet de Azure no hay ruta a 10.10.0.0/16.
 trazabilidad_respaldo_nas_recurso: ""
+# Intentos de la copia al NAS (al encender la nube, Tailscale tarda en conectar) y espera entre ellos
+trazabilidad_respaldo_nas_intentos: 4
+trazabilidad_respaldo_nas_espera_s: 30
 trazabilidad_respaldo_nas_usuario: svc-respaldo-db
 trazabilidad_respaldo_nas_password: "{{ vault_nas_respaldo_db_password | default('') }}"
 # Métrica para el monitoreo (textfile de node_exporter): raiz_respaldo_ultimo_exito_segundos
