@@ -28,6 +28,11 @@ pueden recrear desde código. Decisión del hipervisor en [ADR 0005](../../../do
    - reenvía los nombres de internet al resolvedor que el contenedor recibe por DHCP (la red del
      laboratorio no deja llegar a los servidores raíz) y, por eso, no valida DNSSEC por su cuenta
      salvo que se fijen `hv_dns_reenviadores`;
+   - en `lan`/`final` reenvía **`ad.litoralcafe.mx`** al controlador de dominio ben-cor-dc01
+     (`hv_dns_reenvios_zonas`, #104), para que las VMs que usan este DNS encuentren el dominio de AD.
+     En `lan` el contenedor sale por el NAT de VMware, que no ve 10.10.0.0/16: recibe una ruta a la
+     red de la ficha por hv01 (servicio `raiz-ruta-ficha` dentro del contenedor, reintenta hasta que
+     el DHCP da dirección) y hv01 la enmascara por su tarjeta de la ficha (`hv_dns_ruta_ficha`);
    - en el laboratorio publica el 53 del propio hv01 hacia el contenedor (`tasks/dns-publicar.yml`:
      DNAT y enmascarado con la tabla nftables `ip raiz_dns`, e `ip_forward=1`).
    Lo vigila el rol `monitoreo` (`mon_servicios_dns`, alerta `DnsCaido`).
@@ -43,6 +48,8 @@ pueden recrear desde código. Decisión del hipervisor en [ADR 0005](../../../do
 | `hv_dns_zona` / `hv_dns_ttl` | `int.litoralcafe.mx` / `300` |
 | `hv_dns_clientes` | localhost, `10.10.0.0/16`, `10.20.0.0/16`, Tailscale y el NAT de VMware |
 | `hv_dns_reenviadores` / `hv_dns_dnssec` | `[]` (= los del DHCP) / valida solo si hay reenviadores propios |
+| `hv_dns_reenvios_zonas` / `hv_dns_reenvios_entornos` | `ad.litoralcafe.mx` → IP de la ficha de los hosts del grupo `ad` / `[lan, final]` |
+| `hv_dns_ruta_ficha` / `hv_dns_red_ficha` | `true` en `lan` (hay reenvíos y el contenedor está tras el NAT) / `10.10.0.0/16` |
 | `hv_dns_publicar` | `true` fuera de `final`: hv01 reenvía su 53 al contenedor |
 
 Para agregar un contenedor, añade un elemento a `hv_contenedores` (vmid, nombre, ip_ficha,

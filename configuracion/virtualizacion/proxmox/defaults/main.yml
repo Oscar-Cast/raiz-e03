@@ -47,4 +47,20 @@ hv_dns_clientes:
 # En el laboratorio el contenedor está detrás del NAT de VMware y nadie lo alcanza: el hipervisor
 # reenvía su propio 53 (Tailscale en dev, IP de la ficha en lan) al contenedor con nftables.
 hv_dns_publicar: "{{ entorno not in hv_red_ficha_entornos }}"
+# Zonas que se reenvían a su propio servidor (#104): el dominio de AD a su controlador, para que las
+# VMs que usan este DNS (rol comun, #95) encuentren el dominio. Es el CONTENEDOR el que pregunta a
+# esos servidores, así que tiene que llegar a la red de la ficha: en `final` está en ella; en `lan`
+# lo resuelve hv_dns_ruta_ficha (abajo). En dev dc01 no está en la red de la ficha y no se reenvía.
+# Las zonas de AD no están firmadas: van como domain-insecure por si se activa la validación
+# DNSSEC (hv_dns_dnssec).
+hv_dns_reenvios_entornos: [lan, final]
+hv_dns_reenvios_zonas:
+  - zona: "{{ dominio_ad }}"
+    servidores: "{{ groups['ad'] | map('extract', hostvars, 'ip_ficha') | list }}"
+# En el laboratorio el contenedor sale por el NAT de VMware, que no ve 10.10.0.0/16 (revisión del
+# #114). Cuando hay reenvíos (lan), el contenedor recibe una ruta a la red de la ficha por hv01
+# (servicio raiz-ruta-ficha dentro del contenedor) y hv01 la enmascara por su tarjeta de la ficha
+# (tabla nftables raiz_dns). Si es false, el rol quita la ruta y la regla.
+hv_dns_red_ficha: 10.10.0.0/16   # sitios de la ficha (sección 6)
+hv_dns_ruta_ficha: "{{ hv_dns_publicar | bool and entorno in hv_dns_reenvios_entornos }}"
 hv_dns_archivos: /etc/raiz      # copia en el hipervisor de lo que se empuja al contenedor
