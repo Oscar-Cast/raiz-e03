@@ -5,7 +5,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-# Espera hasta {{ comun_tailscale_espera_red_s }} s a la ruta por omisión. Si no llega, arranca igual:
+# Espera hasta {{ comun_tailscale_espera_red_s }} s a una ruta por omisión (IPv4 o IPv6). Si no llega, arranca igual:
 # el vigía (raiz-tailscale-vigia.timer) lo reinicia cuando vuelva la red.
-ExecStartPre=/bin/sh -c 'i=0; while [ "$$i" -lt {{ comun_tailscale_espera_red_s }} ]; do ip route show default | grep -q . && exit 0; i=$$((i+1)); sleep 1; done; echo "sin ruta por omision tras {{ comun_tailscale_espera_red_s }} s; arranca igual"; exit 0'
+ExecStartPre=/bin/sh -c 'i=0; while [ "$$i" -lt {{ comun_tailscale_espera_red_s }} ]; do { ip route show default; ip -6 route show default; } 2>/dev/null | grep -q . && exit 0; i=$$((i+1)); sleep 1; done; echo "sin ruta por omision tras {{ comun_tailscale_espera_red_s }} s; arranca igual"; exit 0'
 TimeoutStartSec={{ comun_tailscale_espera_red_s + 60 }}
