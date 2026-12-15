@@ -86,7 +86,12 @@ if ($Interno) {
 
 # --- Desde la sesión SSH ---
 if (-not $Nombre) { throw 'Indica -Nombre <host> (igual que crear-vm.ps1)' }
-$usuario = "$env:USERDOMAIN\$env:USERNAME"
+# Por SSH, $env:USERDOMAIN toma el nombre del grupo de trabajo (p. ej. LICIC) y no el del equipo: icacls fallaba con 1332
+# (prueba conjunta del 14-dic, mismo arreglo que aprovisionamiento/vmware). La identidad del
+# proceso da el nombre real también por SSH, y el SID no depende de nombres.
+$yo = [Security.Principal.WindowsIdentity]::GetCurrent()
+$usuario = $yo.Name
+$sid = $yo.User.Value
 
 # Restos de lanzamientos cortados (Ctrl+C o corte de SSH antes del finally): tareas que ya no
 # corren y archivos de datos de más de 10 min (la tarea los borra en cuanto arranca).
@@ -110,7 +115,7 @@ $id = '{0:yyyyMMdd-HHmmss}-{1}-{2}' -f (Get-Date), $Nombre, ([guid]::NewGuid().T
 $trabajo = Join-Path $raizRemoto $id
 New-Item -ItemType Directory -Force $trabajo | Out-Null
 # Solo el usuario (y SYSTEM) leen la carpeta del trabajo; si no se pueden fijar los permisos, no sigue
-icacls.exe $trabajo /inheritance:r /grant:r "${usuario}:(OI)(CI)F" /grant:r '*S-1-5-18:(OI)(CI)F' | Out-Null
+icacls.exe $trabajo /inheritance:r /grant:r "*${sid}:(OI)(CI)F" /grant:r '*S-1-5-18:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE -ne 0) { Remove-Item $trabajo -Recurse -Force -ErrorAction SilentlyContinue; throw "icacls no pudo restringir $trabajo (código $LASTEXITCODE)" }
 
 $tarea = "crear $id"
