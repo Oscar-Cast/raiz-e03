@@ -1,11 +1,15 @@
 ---
-# U1 (#101): prueba de unidad de las alertas del respaldo de la base de trazabilidad con
+# U1 (#101, #117): prueba de unidad de las alertas del respaldo de la base de trazabilidad con
 # `promtool test rules`, sin tocar la configuración de Prometheus: renderiza reglas.yml.j2 del rol
-# monitoreo en una carpeta temporal de mon01 (que trae promtool) y simula cuatro escenarios:
+# monitoreo en una carpeta temporal de mon01 (que trae promtool) y simula ocho escenarios:
 #   1. respaldo viejo con db01 encendida -> RespaldoTrazabilidadViejo a las 26 h + 10 min, no antes
 #   2. nube apagada (sin métrica ni agente) -> ninguna de las dos (eso lo avisa HostCaido)
 #   3. db01 encendida y sin ningún respaldo -> RespaldoTrazabilidadAusente a las 2 h, no antes
 #   4. respaldo reciente -> nada
+#   5. copia al NAS vieja -> RespaldoNasViejo a las 26 h + 10 min, no antes (#117)
+#   6. falló la última copia al NAS -> RespaldoNasFallo a los 10 min, no antes
+#   7. copia al NAS reciente y buena -> nada
+#   8. nube apagada -> ninguna de las dos del NAS
 # Uso: ansible-playbook pruebas/alerta-respaldo-db.yml (+ -e entorno=dev --vault-password-file .vault_pass)
 - name: "Prueba de unidad: alertas del respaldo de la base"
   hosts: monitoreo
@@ -91,6 +95,75 @@
                 - eval_time: 1600m
                   alertname: RespaldoTrazabilidadViejo
                   exp_alerts: []
+            # 5) Copia al NAS vieja (#117): la última buena fue en t=0 y las siguientes fallan
+            - interval: 1m
+              input_series:
+                - series: 'raiz_respaldo_nas_ultimo_exito_segundos{instance="nube-db01",job="nodos"}'
+                  values: '0x1700'
+                - series: 'raiz_respaldo_nas_ok{instance="nube-db01",job="nodos"}'
+                  values: '0x1700'
+              alert_rule_test:
+                - eval_time: 1500m
+                  alertname: RespaldoNasViejo
+                  exp_alerts: []
+                - eval_time: 1580m
+                  alertname: RespaldoNasViejo
+                  exp_alerts:
+                    - exp_labels: {severidad: aviso, instance: nube-db01, job: nodos}
+                      exp_annotations:
+                        resumen: 'La copia del respaldo de la base al NAS no sale bien desde hace 1d 2h 20m 0s'
+                        descripcion: >-
+                          Última copia buena de nube-db01 a //ben-coa-nas01/respaldos-db hace 1d 2h 20m 0s.
+                          ¿Está encendida ben-coa-nas01 y en Tailscale? Revisa `journalctl -u raiz-respaldo` en nube-db01.
+            # 6) Falló la última copia (NAS apagado): RespaldoNasFallo a los 10 min, no antes; aún no es vieja
+            - interval: 1m
+              input_series:
+                - series: 'raiz_respaldo_nas_ultimo_exito_segundos{instance="nube-db01",job="nodos"}'
+                  values: '0+60x60'
+                - series: 'raiz_respaldo_nas_ok{instance="nube-db01",job="nodos"}'
+                  values: '0x60'
+              alert_rule_test:
+                - eval_time: 5m
+                  alertname: RespaldoNasFallo
+                  exp_alerts: []
+                - eval_time: 15m
+                  alertname: RespaldoNasFallo
+                  exp_alerts:
+                    - exp_labels: {severidad: aviso, instance: nube-db01, job: nodos}
+                      exp_annotations:
+                        resumen: 'Falló la última copia del respaldo de la base al NAS'
+                        descripcion: >-
+                          nube-db01 no pudo copiar el respaldo a //ben-coa-nas01/respaldos-db (4 intentos en ~2 min).
+                          El respaldo sigue en local y en Blob. ¿Está encendida ben-coa-nas01 y en Tailscale?
+                - eval_time: 15m
+                  alertname: RespaldoNasViejo
+                  exp_alerts: []
+            # 7) Copia al NAS reciente y buena: nada
+            - interval: 1m
+              input_series:
+                - series: 'raiz_respaldo_nas_ultimo_exito_segundos{instance="nube-db01",job="nodos"}'
+                  values: '90000+60x1700'
+                - series: 'raiz_respaldo_nas_ok{instance="nube-db01",job="nodos"}'
+                  values: '1x1700'
+              alert_rule_test:
+                - eval_time: 1600m
+                  alertname: RespaldoNasViejo
+                  exp_alerts: []
+                - eval_time: 1600m
+                  alertname: RespaldoNasFallo
+                  exp_alerts: []
+            # 8) Nube apagada: sin métricas de la copia -> ninguna de las dos (lo avisa HostCaido)
+            - interval: 1m
+              input_series:
+                - series: 'up{instance="nube-db01",job="nodos"}'
+                  values: '0x1800'
+              alert_rule_test:
+                - eval_time: 1790m
+                  alertname: RespaldoNasViejo
+                  exp_alerts: []
+                - eval_time: 1790m
+                  alertname: RespaldoNasFallo
+                  exp_alerts: []
     - name: Validar las reglas y correr la prueba de unidad (promtool)
       ansible.builtin.shell: |
         set -o pipefail
@@ -110,4 +183,4 @@
       ansible.builtin.assert:
         that: r.stdout_lines | select('search', 'SUCCESS') | list | length == 2
         fail_msg: "{{ r.stdout }}"
-        success_msg: "OK: RespaldoTrazabilidadViejo y RespaldoTrazabilidadAusente (4 escenarios)"
+        success_msg: "OK: RespaldoTrazabilidadViejo/Ausente y RespaldoNasViejo/Fallo (8 escenarios)"

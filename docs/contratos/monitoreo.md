@@ -21,6 +21,7 @@ Las alertas sobre esas métricas se piden a Abdel con un issue de contrato.
 | Métrica | Host | Escribe | Alerta |
 |---|---|---|---|
 | `raiz_respaldo_ultimo_exito_segundos` (hora Unix del último respaldo bueno), `raiz_respaldo_bytes`, `raiz_respaldo_duracion_segundos` | nube-db01 | `raiz-respaldo.sh` (Oscar, #101) | `RespaldoTrazabilidadViejo` > 26 h; `RespaldoTrazabilidadAusente` si db01 lleva 2 h seguidas encendida y no la escribió |
+| `raiz_respaldo_nas_ultimo_exito_segundos` (hora Unix de la última copia buena al NAS), `raiz_respaldo_nas_ok` (1/0 de la última corrida) | nube-db01 | `raiz-respaldo.sh` (Oscar, #116/#117) | `RespaldoNasViejo` > 26 h; `RespaldoNasFallo` si `raiz_respaldo_nas_ok == 0` por 10 min |
 
 ## Cómo registra un servicio web su chequeo
 1. Exponer un endpoint de salud por HTTP que responda **2xx** y, en el cuerpo, algo que confirme
