@@ -55,6 +55,8 @@ correo_linux_dmarc: "v=DMARC1; p=quarantine; rua=mailto:dmarc@{{ correo_linux_do
 # DNS local con los registros de correo; reenvía la zona de Tailscale y todo lo demás al DNS de la NAT
 correo_linux_dns_lab: "{{ entorno != 'final' }}"
 correo_linux_dns_reenvio: ""        # vacío = el DNS que entrega el DHCP de la NAT (no siempre es el gateway)
+# DNS interno de la ficha (#95/#104): lan y final; vacío en dev, donde resuelve MagicDNS
+correo_linux_dns_interno: "{{ dns_interno | default('') }}"
 # Tailnet: el de tailnet_sufijo del inventario si está definido; si no (MagicDNS resuelve nombres cortos), este
 correo_linux_dns_tailscale: "{{ (tailnet_sufijo | default('') | regex_replace('^\\.', '')) or 'tailcec3e3.ts.net' }}"
 # Receptor de prueba en el 2525 (hace de servidor del cliente europeo y verifica SPF/DKIM/DMARC)
