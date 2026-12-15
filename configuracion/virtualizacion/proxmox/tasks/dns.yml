@@ -49,6 +49,16 @@
           {{ ct.nombre }} no recibió resolvedores por DHCP; define hv_dns_reenviadores.
         quiet: true
 
+    # Un forward-zone sin forward-addr deja la zona sin resolver (p. ej. si el grupo `ad` queda vacío)
+    - name: "DNS: cada zona reenviada tiene servidores ({{ ct.nombre }})"
+      ansible.builtin.assert:
+        that: hv_dns_reenvios_zonas | rejectattr('servidores') | list | length == 0
+        fail_msg: >-
+          Zonas sin servidores en hv_dns_reenvios_zonas:
+          {{ hv_dns_reenvios_zonas | rejectattr('servidores') | map(attribute='zona') | list }}
+        quiet: true
+      when: entorno in hv_dns_reenvios_entornos
+
     - name: "DNS: configuración de unbound (zona interna desde el inventario) ({{ ct.nombre }})"
       ansible.builtin.template:
         src: unbound-raiz.conf.j2

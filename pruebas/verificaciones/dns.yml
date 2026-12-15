@@ -21,8 +21,9 @@
     esperados: >-
       {{ hosts_ficha | map(attribute='inventory_hostname')
          | zip(hosts_ficha | map(attribute='ip_ficha')) | list + [contenedor] }}
-    # Zonas reenviadas a su servidor (#104): deben coincidir con hv_dns_reenvios_* del rol proxmox
-    reenviadas: "{{ [dominio_ad] if entorno in ['lan', 'final'] else [] }}"
+    # Zonas reenviadas a su servidor (#104): los entornos salen del rol proxmox (hv_dns_reenvios_entornos)
+    rol_proxmox: "{{ lookup('file', inventory_dir ~ '/../configuracion/virtualizacion/proxmox/defaults/main.yml') | from_yaml }}"
+    reenviadas: "{{ [dominio_ad] if entorno in rol_proxmox.hv_dns_reenvios_entornos else [] }}"
   tasks:
     - name: Verificar DNS interno
       block:

@@ -77,5 +77,7 @@ elegido (ADR 0005). En el proyecto hay de los dos tipos: Keycloak (idp01) y Graf
 - Las VMs de los sitios lo usan como resolvedor en `lan`/`final` (rol `comun`, #95). En esos
   entornos, `ad.litoralcafe.mx` se reenvía al controlador de dominio (ben-cor-dc01, `forward-zone`
   con `domain-insecure`, #104), así el dominio de AD sigue resolviendo; en `dev` dc01 no está en la
-  red de la ficha y no se reenvía. ben-coa-mail01 tiene su propio unbound y reenvía
+  red de la ficha y no se reenvía. En `lan` el contenedor está tras el NAT de VMware (sin ruta a
+  10.10.0.0/16): recibe una ruta a la red de la ficha por hv01, que la enmascara por su tarjeta de la
+  ficha (`hv_dns_ruta_ficha`, revisión del #114). ben-coa-mail01 tiene su propio unbound y reenvía
   `int.litoralcafe.mx` a este DNS (#112).

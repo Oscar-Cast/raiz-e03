@@ -43,7 +43,7 @@ server:
 {% endfor %}
 {% for z in reenvios %}
 
-# {{ z.zona }} (Active Directory) se pregunta a su controlador
+# {{ z.zona }} se pregunta a sus propios servidores
 forward-zone:
     name: "{{ z.zona }}."
 {% for s in z.servidores %}

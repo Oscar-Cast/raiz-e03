@@ -16,6 +16,34 @@
   ansible.builtin.set_fact:
     hv_dns_destino: "{{ hv_dns_ip.stdout.split() | select('match', '^[0-9.]+$') | first }}"
 
+# Para la ruta a la red de la ficha (#104): la dirección de hv01 en el puente (puerta de enlace del
+# contenedor hacia la ficha) y la tarjeta de hv01 que tiene su IP de la ficha (por donde sale).
+- name: "DNS: direcciones IPv4 del hipervisor ({{ ct.nombre }})"
+  ansible.builtin.command: ip -4 -o addr show
+  register: hv_dns_ips
+  changed_when: false
+  check_mode: false
+
+- name: "DNS: dirección en el puente y tarjeta de la ficha ({{ ct.nombre }})"
+  ansible.builtin.set_fact:
+    hv_ip_puente: >-
+      {{ (hv_dns_ips.stdout | regex_search('^\d+:\s+' ~ hv_puente ~ '\s+inet ([0-9.]+)/', '\1', multiline=True)
+          or ['']) | first }}
+    hv_if_ficha: >-
+      {{ (hv_dns_ips.stdout | regex_search('^\d+:\s+(\S+)\s+inet ' ~ (ip_ficha | regex_escape) ~ '/', '\1', multiline=True)
+          or ['']) | first }}
+
+- name: "DNS: hv01 tiene dirección en el puente y en la red de la ficha ({{ ct.nombre }})"
+  ansible.builtin.assert:
+    that:
+      - hv_ip_puente | length > 0
+      - hv_if_ficha | length > 0
+    fail_msg: >-
+      Para la ruta a {{ hv_dns_red_ficha }} hacen falta una IP en {{ hv_puente }} ({{ hv_ip_puente or 'no hay' }})
+      y la tarjeta con {{ ip_ficha }} ({{ hv_if_ficha or 'no hay' }}).
+    quiet: true
+  when: hv_dns_ruta_ficha | bool
+
 - name: Reenvío de IPv4 en el hipervisor (para el DNAT hacia el contenedor)
   ansible.posix.sysctl:
     name: net.ipv4.ip_forward
@@ -64,4 +92,87 @@
 - name: "DNS: cargar las reglas ({{ ct.nombre }})"
   ansible.builtin.command: nft -f /etc/nftables.d/raiz-dns.nft
   when: hv_dns_reglas is changed or hv_dns_tabla.rc != 0
+  changed_when: true
+
+# --- Ruta del contenedor a la red de la ficha (#104, revisión del #114) ---------------------------
+# Su puerta de enlace es el NAT de VMware, que no ve 10.10.0.0/16: sin esta ruta, en `lan` no llega
+# a dc01 y ad.litoralcafe.mx da SERVFAIL. La pone un servicio dentro del contenedor (así sobrevive a
+# reinicios) y hv01 la enmascara (raiz-dns.nft). Mismo patrón que raiz.conf: se genera en hv01 y se
+# empuja solo si cambia su SHA-256.
+- name: "DNS: ruta a la red de la ficha en el contenedor ({{ ct.nombre }})"
+  when: hv_dns_ruta_ficha | bool
+  block:
+    - name: "DNS: servicio raiz-ruta-ficha ({{ ct.nombre }})"
+      ansible.builtin.copy:
+        dest: "{{ hv_dns_archivos }}/ct{{ ct.vmid }}/raiz-ruta-ficha.service"
+        content: |
+          # Administrado por Ansible (rol proxmox, #104): ruta a la red de la ficha por hv01
+          [Unit]
+          Description=Ruta a la red de la ficha ({{ hv_dns_red_ficha }}) por hv01
+          Wants=network-online.target
+          After=network-online.target networking.service
+          # Al arrancar puede correr antes de que el DHCP dé dirección ("Nexthop has invalid
+          # gateway"): reintenta cada 3 s, sin límite
+          StartLimitIntervalSec=0
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          Restart=on-failure
+          RestartSec=3
+          ExecStart=/sbin/ip route replace {{ hv_dns_red_ficha }} via {{ hv_ip_puente }}
+          ExecStop=-/sbin/ip route del {{ hv_dns_red_ficha }}
+
+          [Install]
+          WantedBy=multi-user.target
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: "DNS: huella del servicio en el hipervisor ({{ ct.nombre }})"
+      ansible.builtin.stat:
+        path: "{{ hv_dns_archivos }}/ct{{ ct.vmid }}/raiz-ruta-ficha.service"
+        checksum_algorithm: sha256
+      register: hv_ruta_local
+
+    - name: "DNS: huella del servicio dentro del contenedor ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- sha256sum /etc/systemd/system/raiz-ruta-ficha.service
+      register: hv_ruta_dentro
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: "DNS: copiar el servicio al contenedor y activarlo ({{ ct.nombre }})"
+      ansible.builtin.shell: >-
+        pct push {{ ct.vmid }} {{ hv_dns_archivos }}/ct{{ ct.vmid }}/raiz-ruta-ficha.service
+        /etc/systemd/system/raiz-ruta-ficha.service --perms 0644 &&
+        pct exec {{ ct.vmid }} -- sh -c 'systemctl daemon-reload && systemctl enable raiz-ruta-ficha && systemctl restart raiz-ruta-ficha'
+      when: (hv_ruta_local.stat.checksum | default('sin-archivo')) not in hv_ruta_dentro.stdout
+      changed_when: true
+
+    - name: "DNS: ¿la ruta está puesta? ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- ip -4 route show {{ hv_dns_red_ficha }}
+      register: hv_ruta_actual
+      changed_when: false
+      check_mode: false
+
+    # p. ej. si el contenedor se reinició antes de tener red y el servicio falló
+    - name: "DNS: volver a poner la ruta ({{ ct.nombre }})"
+      ansible.builtin.command: pct exec {{ ct.vmid }} -- systemctl restart raiz-ruta-ficha
+      when: ('via ' ~ hv_ip_puente ~ ' ') not in (hv_ruta_actual.stdout ~ ' ')
+      changed_when: true
+
+- name: "DNS: ¿quedó un servicio de ruta de otro entorno? ({{ ct.nombre }})"
+  ansible.builtin.command: pct exec {{ ct.vmid }} -- test -e /etc/systemd/system/raiz-ruta-ficha.service
+  register: hv_ruta_existe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: not (hv_dns_ruta_ficha | bool)
+
+- name: "DNS: quitar la ruta a la red de la ficha ({{ ct.nombre }})"
+  ansible.builtin.command: >-
+    pct exec {{ ct.vmid }} -- sh -c 'systemctl disable --now raiz-ruta-ficha;
+    rm -f /etc/systemd/system/raiz-ruta-ficha.service; systemctl daemon-reload'
+  when: not (hv_dns_ruta_ficha | bool) and hv_ruta_existe.rc == 0
   changed_when: true
