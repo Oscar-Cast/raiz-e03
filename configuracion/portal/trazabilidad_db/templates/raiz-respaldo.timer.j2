@@ -1,0 +1,12 @@
+# Administrado por Ansible (rol trazabilidad_db, #74)
+[Unit]
+Description=Respaldo diario de la base de trazabilidad
+
+[Timer]
+OnCalendar={{ trazabilidad_respaldo_calendario }}
+# La nube se apaga para ahorrar crédito: si se perdió la hora, corre al encender.
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

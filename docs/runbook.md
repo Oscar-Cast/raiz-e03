@@ -182,6 +182,27 @@ Además, revisa a mano:
 - El portal en `http://nube-app01` (`/salud` 200, consulta pública de un lote).
 - `pruebas/monitoreo-alerta.yml`: al apagar una VM se dispara `HostCaido` y llega el correo a `ti@`.
 
+## Respaldo y restauración de la base de trazabilidad (#74, ADR 0015)
+
+En nube-db01, a diario (01:30, o al encender si la nube estaba apagada): `pg_dump` → local, Blob y
+NAS (cuando exista el recurso). Desde ctl01:
+
+```
+make respaldo-ahora ENTORNO=dev    # respaldo inmediato; termina en "OK: respaldo ... en N s"
+make respaldo-probar ENTORNO=dev   # baja de Blob el último, lo restaura en una base temporal y compara lotes
+```
+
+**Restaurar de verdad** (la base se perdió o se dañó), en nube-db01 como root:
+1. Detén el portal para que no escriba: en nube-app01, `cd /opt/portal && docker compose stop portal`.
+2. Toma el respaldo más reciente de `/var/backups/trazabilidad/`. Si db01 es nueva, bájalo de Blob
+   con las mismas dos llamadas de `/usr/local/sbin/raiz-respaldo-probar` (token de IMDS y GET del
+   blob), o cópialo del NAS.
+3. `runuser -u postgres -- dropdb trazabilidad && runuser -u postgres -- createdb -O portal trazabilidad`
+4. `runuser -u postgres -- pg_restore --no-owner --role=portal -d trazabilidad <archivo>.dump`
+5. Arranca el portal (`docker compose start portal`) y revisa `http://nube-app01/salud`.
+
+Tiempo medido (RTO de la base): ver la tabla del #87.
+
 ## Destruir
 
 **Explícalo al equipo y espera la confirmación antes de ejecutar cualquiera de estos comandos.**
@@ -201,7 +222,7 @@ Además, revisa a mano:
 
 | Qué | Apagar | Encender |
 |---|---|---|
-| Nube | `az vm deallocate -g RAIZ-E03-NUBE-RG -n <vm>` (ahorra crédito) | `az vm start -g RAIZ-E03-NUBE-RG -n <vm>` |
+| Nube | `make nube-apagar` en ctl01 (deallocate: ahorra crédito) | `make nube-encender` en ctl01 (db01 y luego app01; espera el SSH) |
 | Debian en VirtualBox (orquestador) | ACPI: `VBoxManage controlvm <vm> acpipowerbutton` | `VBoxManage startvm <vm> --type headless` |
 | VMs de Abdel (VMware) | `vmrun stop <vm>.vmx soft` | `vmrun start <vm>.vmx gui` |
 | Windows (Fátima) | Ignoran el ACPI: dentro de la VM, `shutdown /s /t 0` | VirtualBox, normal |
@@ -212,6 +233,12 @@ ben-cor-mail01 y luego ben-cor-dc01. ctl01 al final.
 **Orden al encender:** ctl01; luego ldap01, idp01 y mon01; ben-cor-dc01 antes que ben-cor-mail01;
 las de Abdel en cualquier orden; al final la nube. Después, `make ping ENTORNO=<dev|final>` (las
 Windows tardan unos minutos; mon01 puede tardar ~3 min en aparecer en Tailscale).
+
+**Botón de la nube (laptop del orquestador):** doble clic en `scripts\nube.cmd` muestra el estado
+y ofrece encender o apagar. Sin preguntar: `powershell -ExecutionPolicy Bypass -File scripts\nube.ps1
+-Accion encender|apagar|estado`. En ctl01: `make nube-estado`. Encender o apagar dos veces no hace
+nada la segunda vez. Si `az` falla (red, sesión vencida), el botón lo dice y termina con error:
+nunca lo reporta como "apagada".
 
 ## Incidentes frecuentes
 
