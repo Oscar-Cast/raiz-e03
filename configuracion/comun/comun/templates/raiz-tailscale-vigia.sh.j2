@@ -1,0 +1,37 @@
+#!/bin/sh
+# {{ ansible_managed }} (#120)
+# Si tailscaled quedó desconectado del servidor de control (NeedsLogin/NoState) y ya hay ruta a
+# internet, lo reinicia: reinicia el contacto con la llave que ya tiene guardada (no pide login).
+# No toca un `tailscale down` hecho a propósito (Stopped) ni un tailscaled detenido a mano.
+# Tras {{ comun_tailscale_vigia_max_reinicios }} reinicios seguidos sin volver a Running deja de insistir: la llave ya no
+# vale (nodo borrado en la consola o `tailscale logout`) y reiniciar no la recupera. El contador
+# está en /run, así que se reinicia con la VM.
+set -u
+
+contador=/run/raiz-tailscale-vigia.reinicios
+maximo={{ comun_tailscale_vigia_max_reinicios }}
+
+systemctl is-active --quiet tailscaled || exit 0
+
+estado=$(tailscale status --json --peers=false 2>/dev/null \
+  | sed -n 's/.*"BackendState": *"\([A-Za-z]*\)".*/\1/p' | head -n 1)
+
+case "${estado:-NoState}" in
+  NeedsLogin|NoState) ;;
+  *) rm -f "$contador"; exit 0 ;;
+esac
+
+if ! { ip route show default; ip -6 route show default; } 2>/dev/null | grep -q .; then
+  echo "Tailscale en ${estado:-NoState}, pero sin ruta a internet: espero"
+  exit 0
+fi
+
+n=$(cat "$contador" 2>/dev/null || echo 0)
+if [ "$n" -ge "$maximo" ]; then
+  echo "Tailscale sigue en ${estado:-NoState} tras $n reinicios: la llave ya no vale (¿nodo borrado o logout?); no insisto"
+  exit 0
+fi
+
+echo "$((n + 1))" > "$contador"
+echo "Tailscale en ${estado:-NoState} con red disponible: reinicio tailscaled ($((n + 1))/$maximo)"
+systemctl restart tailscaled

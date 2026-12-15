@@ -34,3 +34,6 @@
       PasswordAuthentication no
     mode: "0644"
   notify: Reiniciar ssh
+
+- name: Tailscale espera la red al arrancar y se recupera solo (#120)
+  ansible.builtin.import_tasks: tailscale.yml

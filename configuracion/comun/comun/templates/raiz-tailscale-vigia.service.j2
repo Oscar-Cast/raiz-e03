@@ -1,0 +1,8 @@
+# {{ ansible_managed }} (#120)
+[Unit]
+Description=Vigía de Tailscale: lo reinicia si quedó desconectado y ya hay red
+After=tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/raiz-tailscale-vigia

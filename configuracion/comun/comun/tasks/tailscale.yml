@@ -1,0 +1,56 @@
+---
+# Tailscale robusto al arrancar y ante cortes de red (#120). Solo en las VMs que ya tienen
+# tailscaled (dev y nube); en una VM de `lan` sin Tailscale no hace nada.
+#
+# Causa: tailscaled solo espera a network-pre.target. La NAT (enp0s3) es allow-hotplug con DHCP y
+# network-online.target no la espera, así que tailscaled podía arrancar sin ruta a internet, fallar
+# el primer contacto con el servidor de control y quedarse "logged out" sin volver a intentar.
+#
+# Al aplicar NO se reinicia tailscaled: en dev Ansible entra por Tailscale y se cortaría. El archivo
+# adicional toma efecto en el siguiente arranque; el vigía corre desde ya.
+
+- name: ¿Hay Tailscale en esta VM?
+  ansible.builtin.stat:
+    path: /usr/sbin/tailscaled
+  register: comun_tailscaled
+
+- name: Tailscale espera la red y se recupera solo
+  when: comun_tailscaled.stat.exists
+  block:
+    - name: Carpeta del archivo adicional de tailscaled
+      ansible.builtin.file:
+        path: /etc/systemd/system/tailscaled.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Tailscale arranca cuando hay ruta a internet
+      ansible.builtin.template:
+        src: tailscaled-red.conf.j2
+        dest: /etc/systemd/system/tailscaled.service.d/10-raiz-red.conf
+        mode: "0644"
+      notify: Recargar systemd
+
+    - name: Script del vigía de Tailscale
+      ansible.builtin.template:
+        src: raiz-tailscale-vigia.sh.j2
+        dest: /usr/local/sbin/raiz-tailscale-vigia
+        mode: "0755"
+
+    - name: Servicio y temporizador del vigía
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: "0644"
+      loop:
+        - raiz-tailscale-vigia.service
+        - raiz-tailscale-vigia.timer
+      notify: Recargar systemd
+
+    - name: Aplicar los cambios de systemd antes de activar el vigía
+      ansible.builtin.meta: flush_handlers
+
+    - name: Vigía de Tailscale activo
+      ansible.builtin.systemd:
+        name: raiz-tailscale-vigia.timer
+        state: started
+        enabled: true
