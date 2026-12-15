@@ -155,3 +155,30 @@ groups:
         annotations:
           resumen: "nube-db01 lleva {{ mon_respaldo_ausente_tras }} encendida y no hay ningún respaldo de la base"
           descripcion: "No existe raiz_respaldo_ultimo_exito_segundos. Revisa `systemctl status raiz-respaldo.timer` y `journalctl -u raiz-respaldo` en nube-db01."
+
+      # U4/U7 (#117): la copia del respaldo al NAS (//ben-coa-nas01/respaldos-db) no es fatal: si el NAS
+      # está apagado el respaldo sigue valiendo (local + Blob) y RespaldoTrazabilidadViejo no salta. Estas
+      # dos avisan aparte. Con la nube apagada las series quedan obsoletas y no saltan (lo avisa HostCaido).
+      - alert: RespaldoNasViejo
+        expr: time() - raiz_respaldo_nas_ultimo_exito_segundos > {{ mon_respaldo_max_horas }} * 3600
+        for: 10m
+        labels:
+          severidad: aviso
+        annotations:
+{% raw %}
+          resumen: "La copia del respaldo de la base al NAS no sale bien desde hace {{ $value | humanizeDuration }}"
+          descripcion: "Última copia buena de {{ $labels.instance }} a //ben-coa-nas01/respaldos-db hace {{ $value | humanizeDuration }}. ¿Está encendida ben-coa-nas01 y en Tailscale? Revisa `journalctl -u raiz-respaldo` en nube-db01."
+{% endraw %}
+
+      # La última corrida no pudo copiar al NAS (reintenta 4 veces cada 30 s antes de rendirse). También
+      # cubre que la copia nunca se haya logrado (no hay raiz_respaldo_nas_ultimo_exito_segundos).
+      - alert: RespaldoNasFallo
+        expr: raiz_respaldo_nas_ok == 0
+        for: 10m
+        labels:
+          severidad: aviso
+        annotations:
+{% raw %}
+          resumen: "Falló la última copia del respaldo de la base al NAS"
+          descripcion: "{{ $labels.instance }} no pudo copiar el respaldo a //ben-coa-nas01/respaldos-db (4 intentos en ~2 min). El respaldo sigue en local y en Blob. ¿Está encendida ben-coa-nas01 y en Tailscale?"
+{% endraw %}
