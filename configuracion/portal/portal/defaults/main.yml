@@ -26,4 +26,10 @@ portal_oidc_emisor: "https://sso.{{ dominio_publico }}/realms/{{ idp_realm }}"
 # HTTP (solo Tailscale, ADR 0002). Deben coincidir con lo registrado en el IdP (#42).
 portal_url_trazabilidad: "{{ 'https://trazabilidad.' ~ dominio_publico if entorno == 'final' else 'http://' ~ inventory_hostname }}"
 portal_url_tienda: "{{ 'https://tienda.' ~ dominio_publico if entorno == 'final' else 'http://' ~ inventory_hostname }}"
-portal_sesion_segura: "{{ entorno == 'final' }}"               # cookie solo por HTTPS
+# Entradas al portal de trazabilidad: la de arriba y, si se publica (#73), la URL pública por HTTPS.
+# La app usa la del mismo origen que la petición (contenedores/portal/app/auth.py, _del_origen). El IdP
+# registra las mismas (#103, docs/contratos/oidc.md). Tienda no se publica: solo su URL de arriba.
+portal_urls_trazabilidad: "{{ ([portal_url_trazabilidad] + (['https://' ~ portal_fqdn_publico] if portal_publico | bool else [])) | unique }}"
+# Cookie siempre Secure en `final`; en el laboratorio es Secure solo en las respuestas por HTTPS
+# (main.py, CookieSeguraPorHttps), para que la entrada http://nube-app01 por Tailscale siga sirviendo.
+portal_sesion_segura: "{{ entorno == 'final' }}"
