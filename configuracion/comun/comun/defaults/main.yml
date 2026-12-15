@@ -1,0 +1,4 @@
+---
+# Tailscale (#120): cuánto espera tailscaled la ruta a internet al arrancar y cada cuánto revisa el vigía.
+comun_tailscale_espera_red_s: 90
+comun_tailscale_vigia_cada: 2min

@@ -1,0 +1,11 @@
+# {{ ansible_managed }} (#120)
+# tailscaled arranca cuando la VM ya tiene ruta por omisión (la NAT con DHCP), no antes.
+[Unit]
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Espera hasta {{ comun_tailscale_espera_red_s }} s a la ruta por omisión. Si no llega, arranca igual:
+# el vigía (raiz-tailscale-vigia.timer) lo reinicia cuando vuelva la red.
+ExecStartPre=/bin/sh -c 'i=0; while [ "$$i" -lt {{ comun_tailscale_espera_red_s }} ]; do ip route show default | grep -q . && exit 0; i=$$((i+1)); sleep 1; done; echo "sin ruta por omision tras {{ comun_tailscale_espera_red_s }} s; arranca igual"; exit 0'
+TimeoutStartSec={{ comun_tailscale_espera_red_s + 60 }}

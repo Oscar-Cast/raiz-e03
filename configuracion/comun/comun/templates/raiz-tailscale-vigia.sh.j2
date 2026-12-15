@@ -1,0 +1,24 @@
+#!/bin/sh
+# {{ ansible_managed }} (#120)
+# Si tailscaled quedó desconectado del servidor de control (NeedsLogin/NoState) y ya hay ruta a
+# internet, lo reinicia: reinicia el contacto con la llave que ya tiene guardada (no pide login).
+# No toca un `tailscale down` hecho a propósito (Stopped) ni un tailscaled detenido a mano.
+set -u
+
+systemctl is-active --quiet tailscaled || exit 0
+
+estado=$(tailscale status --json --peers=false 2>/dev/null \
+  | sed -n 's/.*"BackendState": *"\([A-Za-z]*\)".*/\1/p' | head -n 1)
+
+case "${estado:-NoState}" in
+  NeedsLogin|NoState) ;;
+  *) exit 0 ;;
+esac
+
+if ! ip route show default | grep -q .; then
+  echo "Tailscale en ${estado:-NoState}, pero sin ruta a internet: espero"
+  exit 0
+fi
+
+echo "Tailscale en ${estado:-NoState} con red disponible: reinicio tailscaled"
+systemctl restart tailscaled

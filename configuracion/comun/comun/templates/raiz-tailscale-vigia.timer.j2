@@ -1,0 +1,11 @@
+# {{ ansible_managed }} (#120)
+[Unit]
+Description=Revisa Tailscale cada {{ comun_tailscale_vigia_cada }}
+
+[Timer]
+OnBootSec={{ comun_tailscale_vigia_cada }}
+OnUnitActiveSec={{ comun_tailscale_vigia_cada }}
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
