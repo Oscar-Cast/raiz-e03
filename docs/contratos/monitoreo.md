@@ -20,7 +20,7 @@ Las alertas sobre esas métricas se piden a Abdel con un issue de contrato.
 
 | Métrica | Host | Escribe | Alerta |
 |---|---|---|---|
-| `raiz_respaldo_ultimo_exito_segundos` (hora Unix del último respaldo bueno), `raiz_respaldo_bytes`, `raiz_respaldo_duracion_segundos` | nube-db01 | `raiz-respaldo.sh` (Oscar, #101) | `RespaldoTrazabilidadViejo` > 26 h; `RespaldoTrazabilidadAusente` si db01 está encendida y nunca la escribió |
+| `raiz_respaldo_ultimo_exito_segundos` (hora Unix del último respaldo bueno), `raiz_respaldo_bytes`, `raiz_respaldo_duracion_segundos` | nube-db01 | `raiz-respaldo.sh` (Oscar, #101) | `RespaldoTrazabilidadViejo` > 26 h; `RespaldoTrazabilidadAusente` si db01 lleva 2 h seguidas encendida y no la escribió |
 
 ## Cómo registra un servicio web su chequeo
 1. Exponer un endpoint de salud por HTTP que responda **2xx** y, en el cuerpo, algo que confirme
@@ -33,11 +33,17 @@ Las alertas sobre esas métricas se piden a Abdel con un issue de contrato.
      url: "http://{{ hostvars['nube-app01'].ansible_host }}/salud"
      cuerpo: '"base_de_datos": ?"ok"'     # expresión regular que debe aparecer
    ```
-3. Si deja de responder 2xx o el cuerpo no coincide durante 2 minutos → alerta `ServicioWebCaido`.
+3. Si deja de responder 2xx o el cuerpo no coincide durante 1 min 30 s → alerta `ServicioWebCaido`
+   (en el peor caso avisa a los ~2 min 30 s de la caída, por los sondeos cada 30 s).
+   Con HTTPS, el certificado se valida siempre: si es autofirmado, el elemento lleva `ca` (ruta en
+   mon01 de la CA) y, si la URL usa una dirección que no está en su SAN, `nombre_tls`. A menos de 14
+   días de vencer → alerta `CertificadoPorVencer`.
 
 | Servicio | Endpoint | Responsable |
 |---|---|---|
 | Portal de trazabilidad (U7) | `http://nube-app01/salud` | Oscar |
+| Portal por su URL pública (U7, #73) | `https://<portal_fqdn_publico>/salud` (Let's Encrypt) | Oscar |
+| IdP Keycloak (U5, #107) | `https://hq-xal-idp01/realms/litoralcafe/.well-known/openid-configuration` (cuerpo `"issuer"`, CA del IdP) | Fátima |
 
 Los servidores DNS van en `mon_servicios_dns` (`nombre`, `host`, `servidor`, `consulta` y
 `respuesta` esperada); si no responden o dan otra IP durante 2 minutos → alerta `DnsCaido`.

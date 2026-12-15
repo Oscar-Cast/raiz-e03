@@ -15,6 +15,15 @@ server:
 forward-zone:
     name: "{{ correo_linux_dns_tailscale }}."
     forward-addr: 100.100.100.100
+{% if correo_linux_dns_interno | length > 0 %}
+
+# Zonas internas (#104): al DNS de la ficha, que a su vez reenvía la del dominio de AD a ben-cor-dc01
+{% for zona in [dominio_interno, dominio_ad] %}
+forward-zone:
+    name: "{{ zona }}."
+    forward-addr: {{ correo_linux_dns_interno }}
+{% endfor %}
+{% endif %}
 
 forward-zone:
     name: "."

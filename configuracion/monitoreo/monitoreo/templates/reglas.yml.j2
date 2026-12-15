@@ -96,13 +96,25 @@ groups:
       # U7: el portal (u otro servicio web) no responde o su endpoint de salud reporta una falla
       - alert: ServicioWebCaido
         expr: probe_success{job=~"salud_.*"} == 0
-        for: {{ mon_caido_tras }}
+        for: {{ mon_web_caido_tras }}
         labels:
           severidad: critica
         annotations:
 {% raw %}
           resumen: "{{ $labels.servicio }} no está sano en {{ $labels.instance }}"
           descripcion: "El endpoint de salud de {{ $labels.servicio }} no respondió 2xx o reportó una dependencia caída."
+{% endraw %}
+
+      # Un servicio web con HTTPS (portal público con Let's Encrypt, IdP) tiene el certificado por vencer
+      - alert: CertificadoPorVencer
+        expr: probe_ssl_earliest_cert_expiry{job=~"salud_.*"} - time() < {{ mon_cert_aviso_dias }} * 86400
+        for: 1h
+        labels:
+          severidad: aviso
+        annotations:
+{% raw %}
+          resumen: "El certificado de {{ $labels.servicio }} vence pronto"
+          descripcion: "Al certificado de {{ $labels.servicio }} ({{ $labels.instance }}) le quedan {{ $value | humanizeDuration }}."
 {% endraw %}
 
       # U6: el DNS interno (contenedor hq-xal-srv01) no responde o da una IP distinta a la del inventario
@@ -131,14 +143,15 @@ groups:
           descripcion: "Último respaldo bueno en {{ $labels.instance }} hace {{ $value | humanizeDuration }}. Revisa `journalctl -u raiz-respaldo` en nube-db01."
 {% endraw %}
 
-      # nube-db01 está encendida (su agente responde) pero nunca ha dejado la métrica: el respaldo no
-      # ha corrido ni una vez en {{ mon_respaldo_max_horas }} h. Alerta aparte (promtool avisa de dos reglas
+      # nube-db01 está encendida (su agente responde) pero no hay ninguna métrica de respaldo: el
+      # respaldo no ha corrido tras {{ mon_respaldo_ausente_tras }} seguidas encendida (la nube se prende por
+      # ratos; al prender, el timer respalda en minutos). Alerta aparte (promtool avisa de dos reglas
       # con el mismo nombre).
       - alert: RespaldoTrazabilidadAusente
         expr: absent(raiz_respaldo_ultimo_exito_segundos) and on () up{job="nodos", instance=~"nube-db01.*"} == 1
-        for: {{ mon_respaldo_max_horas }}h
+        for: {{ mon_respaldo_ausente_tras }}
         labels:
           severidad: aviso
         annotations:
-          resumen: "nube-db01 está encendida y no hay ningún respaldo de la base en {{ mon_respaldo_max_horas }} h"
+          resumen: "nube-db01 lleva {{ mon_respaldo_ausente_tras }} encendida y no hay ningún respaldo de la base"
           descripcion: "No existe raiz_respaldo_ultimo_exito_segundos. Revisa `systemctl status raiz-respaldo.timer` y `journalctl -u raiz-respaldo` en nube-db01."

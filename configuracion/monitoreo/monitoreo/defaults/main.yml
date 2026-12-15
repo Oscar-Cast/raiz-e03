@@ -22,11 +22,31 @@ mon_puerto_node: 9100
 
 # Servicios web con endpoint de salud (contrato en docs/contratos/monitoreo.md). Cada servicio
 # nuevo se agrega aquí; `cuerpo` es una expresión regular que debe aparecer en la respuesta.
+# Opcionales: `ca` (CA con la que se valida un certificado autofirmado; nunca se desactiva la
+# verificación), `nombre_tls` (nombre que se valida en el certificado cuando la URL usa otra
+# dirección) y `activo` (false = no se sondea).
 mon_servicios_web:
   - nombre: portal-trazabilidad
     host: nube-app01
     url: "http://{{ hostvars['nube-app01'].ansible_host }}/salud"
     cuerpo: '"base_de_datos": ?"ok"'
+  # El mismo /salud por la URL pública con HTTPS (#73): además detecta un certificado de Let's
+  # Encrypt vencido. Sin nombre público (-e portal_fqdn_publico=) no se sondea.
+  - nombre: portal-publico
+    host: nube-app01
+    url: "https://{{ portal_fqdn_publico | default('') }}/salud"
+    cuerpo: '"base_de_datos": ?"ok"'
+    activo: "{{ portal_fqdn_publico | default('') | length > 0 }}"
+  # Keycloak (U5, #107): nginx publica el documento de descubrimiento en el 443 de idp01 (Keycloak
+  # solo escucha en 127.0.0.1), así que falla si se cae Keycloak aunque la VM siga viva. El
+  # certificado es autofirmado: se valida con la CA que login.yml copia de idp01 y con el nombre del
+  # inventario, que está en su SAN (la URL usa el nombre de Tailscale en dev, que no lo está).
+  - nombre: idp-keycloak
+    host: "{{ mon_idp_host }}"
+    url: "https://{{ hostvars[mon_idp_host].ansible_host }}/realms/{{ idp_realm }}/.well-known/openid-configuration"
+    cuerpo: '"issuer"'
+    ca: "{{ mon_idp_ca }}"
+    nombre_tls: "{{ mon_idp_host }}"
 
 # Servicios DNS (U6, ADR 0012): blackbox pregunta por un nombre de la zona interna y exige que la
 # respuesta sea la IP del inventario. El DNS interno corre en el contenedor hq-xal-srv01 (rol
@@ -41,8 +61,15 @@ mon_servicios_dns:
 
 # Umbrales de alertas
 mon_caido_tras: 2m           # tiempo sin responder antes de alertar
+# ServicioWebCaido (#107): sondeo y evaluación cada 30 s suman hasta ~1 min antes del `for:`; con 1m30s
+# el peor caso queda en ~2m30s, el límite del simulacro de la defensa. HostCaido y DnsCaido siguen en 2m.
+mon_web_caido_tras: 1m30s
 mon_disco_libre_min: 0.15     # alerta si queda menos del 15 % libre
+mon_cert_aviso_dias: 14       # Let's Encrypt renueva a los 30 días del vencimiento: 14 = falló la renovación
 mon_respaldo_max_horas: 26   # respaldo diario de la base (#101): alerta si el último bueno tiene más horas
+# nube-db01 encendida y sin ninguna métrica de respaldo: la nube se enciende por ratos, así que se
+# mide en horas seguidas encendida (el timer con Persistent=true respalda a los pocos minutos de prender)
+mon_respaldo_ausente_tras: 2h
 
 # Alertas por correo (U3, contrato en docs/contratos/correo.md): se envían por el 587 del correo
 # Linux (ben-coa-mail01, MX de mail.litoralcafe.mx) con STARTTLS obligatorio y la cuenta de servicio

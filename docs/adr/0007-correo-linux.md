@@ -31,7 +31,7 @@ encabezados.
 - **Solo laboratorio, cada uno detrás de una variable** (por defecto `entorno != 'final'`):
   - `correo_linux_dns_lab`: unbound local que publica MX/A/SPF/DKIM/DMARC de litoralcafe.mx, reenvía
     la zona de Tailscale (`tailnet_sufijo`) a MagicDNS (100.100.100.100) y todo lo demás al DNS que entrega el
-    DHCP de la NAT. Tailscale con `--accept-dns=false`.
+    DHCP de la NAT. En `lan`, `int.` y `ad.litoralcafe.mx` van al DNS interno (ADR 0012, #104). Tailscale con `--accept-dns=false`.
   - `correo_linux_receptor_lab`: smtpd en el 2525 que simula al cliente europeo: recibe por SMTP real lo enviado a
     `prueba.lab.litoralcafe.mx`, lo pasa por OpenDKIM/OpenDMARC y lo guarda en un buzón local para revisar
     `Authentication-Results`.

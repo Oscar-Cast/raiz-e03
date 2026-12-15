@@ -4,7 +4,7 @@
 # monitoreo en una carpeta temporal de mon01 (que trae promtool) y simula cuatro escenarios:
 #   1. respaldo viejo con db01 encendida -> RespaldoTrazabilidadViejo a las 26 h + 10 min, no antes
 #   2. nube apagada (sin métrica ni agente) -> ninguna de las dos (eso lo avisa HostCaido)
-#   3. db01 encendida y sin ningún respaldo -> RespaldoTrazabilidadAusente a las 26 h, no antes
+#   3. db01 encendida y sin ningún respaldo -> RespaldoTrazabilidadAusente a las 2 h, no antes
 #   4. respaldo reciente -> nada
 # Uso: ansible-playbook pruebas/alerta-respaldo-db.yml (+ -e entorno=dev --vault-password-file .vault_pass)
 - name: "Prueba de unidad: alertas del respaldo de la base"
@@ -64,21 +64,21 @@
                 - eval_time: 1790m
                   alertname: RespaldoTrazabilidadAusente
                   exp_alerts: []
-            # 3) db01 encendida y sin ningún respaldo: salta a las 26 h, no antes
+            # 3) db01 encendida y sin ningún respaldo: salta a las 2 h (mon_respaldo_ausente_tras), no antes
             - interval: 1m
               input_series:
                 - series: 'up{instance="nube-db01",job="nodos"}'
                   values: '1x1700'
               alert_rule_test:
-                - eval_time: 1500m
+                - eval_time: 110m
                   alertname: RespaldoTrazabilidadAusente
                   exp_alerts: []
-                - eval_time: 1600m
+                - eval_time: 125m
                   alertname: RespaldoTrazabilidadAusente
                   exp_alerts:
                     - exp_labels: {severidad: aviso}
                       exp_annotations:
-                        resumen: 'nube-db01 está encendida y no hay ningún respaldo de la base en 26 h'
+                        resumen: 'nube-db01 lleva 2h encendida y no hay ningún respaldo de la base'
                         descripcion: >-
                           No existe raiz_respaldo_ultimo_exito_segundos. Revisa
                           `systemctl status raiz-respaldo.timer` y `journalctl -u raiz-respaldo` en nube-db01.
