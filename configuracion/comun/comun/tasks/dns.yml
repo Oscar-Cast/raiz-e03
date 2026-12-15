@@ -1,0 +1,69 @@
+---
+# Lo incluye main.yml solo en lan/final (ver las condiciones allí).
+- name: DNS que entrega el DHCP de la NAT (respaldo si el DNS interno no responde)
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      dhcpcd -U {{ ansible_default_ipv4.interface }} 2>/dev/null
+      | sed -n "s/^domain_name_servers='\{0,1\}\([0-9.]*\).*/\1/p"
+    executable: /bin/bash
+  register: comun_dns_lease
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Herramienta dig
+  ansible.builtin.apt:
+    name: bind9-dnsutils
+    state: present
+
+- name: El DNS interno resuelve la zona y los nombres de internet
+  ansible.builtin.command:
+    cmd: "dig +short +time=2 +tries=2 @{{ dns_interno }} {{ item }}"
+  loop:
+    - "{{ inventory_hostname }}.{{ dominio_interno }}"
+    - deb.debian.org
+  register: comun_dns_dig
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# dig sin respuesta sale con rc=9 y escribe el error en stdout: se exige rc=0 y una IP
+- name: Resultado de la prueba del DNS interno
+  ansible.builtin.set_fact:
+    comun_dns_fallan: >-
+      {{ comun_dns_dig.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list
+         + comun_dns_dig.results | selectattr('rc', 'equalto', 0)
+           | rejectattr('stdout', 'search', '^[0-9.]+$', multiline=True) | map(attribute='item') | list }}
+    comun_dns_respaldo: "{{ comun_dns_lease.stdout | default('') | trim }}"
+
+# Si el DNS interno no responde (hv01 apagado o aún sin crear) la VM se queda con su resolvedor
+# y la corrida sigue: un DNS caído no debe tumbar la base común de todo el inventario.
+- name: Aviso si el DNS interno no responde
+  ansible.builtin.debug:
+    msg: >-
+      El DNS interno {{ dns_interno }} no resolvió {{ comun_dns_fallan | join(', ') }}: se deja el
+      resolvedor actual. Aplica hq-xal-hv01 y repite.
+  when: comun_dns_fallan | length > 0
+
+- name: Usar el DNS interno
+  when: comun_dns_fallan | length == 0
+  block:
+    # ifupdown en Debian 13 usa dhcpcd para la NAT: que no reescriba resolv.conf al renovar
+    - name: Que dhcpcd no reescriba resolv.conf
+      ansible.builtin.lineinfile:
+        path: /etc/dhcpcd.conf
+        line: nohook resolv.conf
+        create: true
+        mode: "0644"
+
+    - name: Resolvedor = DNS interno (y el de la NAT de respaldo)
+      ansible.builtin.copy:
+        dest: /etc/resolv.conf
+        mode: "0644"
+        content: |
+          # Gestionado por Ansible (rol comun, #95). DNS interno de {{ dominio_interno }} (ADR 0012).
+          search {{ dominio_interno }}
+          nameserver {{ dns_interno }}
+          {{ ('nameserver ' ~ comun_dns_respaldo) if comun_dns_respaldo not in ['', dns_interno] else '# sin respaldo de la NAT' }}
+          options timeout:2 attempts:2

@@ -191,6 +191,28 @@ Además, revisa a mano:
 - El portal en `http://nube-app01` (`/salud` 200, consulta pública de un lote).
 - `pruebas/monitoreo-alerta.yml`: al apagar una VM se dispara `HostCaido` y llega el correo a `ti@`.
 
+## RTO por componente (#87)
+
+Medido de punta a punta: desde que se destruye hasta que `make verificar-servicios` pasa, con
+`make probar LIMITE=<host>` ×2 (la 2.ª con `changed=0`). La detección es el tiempo hasta que la
+alerta queda *firing* en `https://hq-xal-mon01`. El detalle de cada caso para el simulacro está en
+[`defensa.md`](defensa.md), sección 2.
+
+| Componente | Cómo se detecta | Cómo se reconstruye | Detección | RTO medido | Fecha |
+|---|---|---|---|---|---|
+| Contenedor de Keycloak (idp01) | Sin sonda aún (contrato #107); falla el login | Vuelve solo (systemd + podman); confirmar con `make probar LIMITE=hq-xal-idp01` ×2 | — | **1 min 48 s** solo · **7 min 24 s** con verificación | 2026-12-11 |
+| Despliegue del portal (nube-app01) | `ServicioWebCaido` | `make probar LIMITE=nube-app01` ×2 | 2 min 38 s | **6 min 8 s** en 200 · **11 min 3 s** con verificación | 2026-12-11 |
+| Base de trazabilidad (nube-db01) | `ServicioWebCaido` (`base_de_datos: error`) | Restauración de esta página (`pg_restore` del respaldo) | 2–3 min | **≈ 3 s** la restauración (`make respaldo-probar`) | 2026-12-11 |
+| Nube completa | `HostCaido` ×2 + `ServicioWebCaido` | `make crear ENTORNO=dev LIMITE=nube` | 2 min | **≈ 12–15 min** (de las fases del H2) | 2026-12-11 |
+| HQ + BEN-COA + nube desde la nube vacía (H2) | — | `make crear ENTORNO=dev LIMITE='hq_xal:ben_coa:nube'` | — | **21 min 33 s** | 2026-12-11 |
+| ben-coa-srv01 | `HostCaido` | `reconstruir-vm.ps1` (#81) + `make probar` ×2 | 2 min | **6 min 46 s** | 2026-12-10 |
+| ben-coa-nas01 (incl. RAID) | `HostCaido` / `RaidDegradado` | `reconstruir-vm.ps1` + `make probar` ×2 | 2 min / 1 min | **6 min 53 s** | 2026-12-10 |
+| ben-coa-mail01 | `HostCaido` | `crear-vm.ps1` (borrar antes el nodo en Tailscale) + `make probar` ×2; después aplicar mon01 (certificado del correo) | 2 min | **7 min 18 s** (VM 4:37 + aplicar 2:41) | 2026-12-15 |
+| hq-xal-mon01 | La web del monitoreo no abre (no hay quien alerte) | `crear-vm.ps1 -Nombre hq-xal-mon01` + `make probar` ×2 | — | VM ≈ 9 min + aplicar (etapa 3 del #31) | 2026-12-09 |
+| hq-xal-ldap01, hq-xal-idp01 (VM) | `HostCaido` | `crear-vm.ps1` + `make probar` ×2 + aplicar quien copia su CA; contraseñas de personas (5b) a mano | 2 min | Por medir (≈ 15–20 min) | — |
+| hq-xal-hv01 / LXC hq-xal-srv01 | `DnsCaido` | `make probar LIMITE=hq-xal-hv01` ×2 + verificar | 2 min 36 s | **2 min 17 s** (≈ 4 min 53 s con la detección); hv01 completa sin medir | 2026-12-15 |
+| ben-cor-dc01, ben-cor-mail01 | `HostCaido` | `lanzar-remoto.ps1` → `crear-vm.ps1` desde el clon (#96) + `make probar` ×2 | 2 min | VM **2 min 50 s** (prueba `ben-hua-dc99` por SSH); con el rol, sin medir | 2026-12-15 |
+
 ## Respaldo y restauración de la base de trazabilidad (#74, ADR 0015)
 
 En nube-db01, a diario (01:30, o al encender si la nube estaba apagada): `pg_dump` → local, Blob y

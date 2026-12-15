@@ -43,7 +43,12 @@ compra. Usa Authorization Code con PKCE S256 y el secreto de cada cliente (`vaul
 - Una sesión abierta con un cliente no sirve para la otra aplicación: se pide el token del cliente
   correcto (el SSO del IdP evita volver a escribir la contraseña).
 - La cookie solo lleva un identificador al azar, firmado con una clave que se genera una vez en el
-  host (`/opt/portal/sesion.secreto`, 0600; no está en el repo). En `final` la cookie es solo HTTPS.
+  host (`/opt/portal/sesion.secreto`, 0600; no está en el repo). En `final` la cookie es solo HTTPS;
+  en el laboratorio es `Secure` en las respuestas por HTTPS (la URL pública) y no en `http://nube-app01`.
+- **Dos entradas, un inicio de sesión (#73):** el portal de trazabilidad se puede abrir por la URL
+  pública (HTTPS) o por `http://nube-app01` (Tailscale). La app manda al IdP el `redirect_uri` del mismo
+  origen por el que llegó (`portal_urls_trazabilidad`); el IdP acepta los dos (#103). Tienda no se
+  publica: su inicio de sesión solo funciona por su URL de laboratorio o la de `final`.
   Los tokens viven en la tabla `sesiones` de PostgreSQL (tope de 8 h). Al renovar se guardan el
   `id_token` y el `refresh_token` nuevos, así que al salir se manda un `id_token_hint` vigente.
 - **La tabla `sesiones` guarda `refresh_token` en claro.** Hoy solo la lee `portal`, el único

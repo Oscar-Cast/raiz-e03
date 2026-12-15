@@ -14,6 +14,14 @@ netbios_ad: LITORAL
 dkim_selector: raiz2026
 zona_horaria: America/Mexico_City
 
+# DNS interno (#95, ADR 0012): resolvedor de int.litoralcafe.mx para las VMs Linux de los sitios.
+# lan: hq-xal-hv01 publica el puerto 53 del contenedor hq-xal-srv01 (DNAT) · final: el contenedor
+# con su IP de la ficha. En dev no se toca: resuelve MagicDNS de Tailscale.
+dns_interno_por_entorno:
+  lan: "{{ hostvars['hq-xal-hv01'].ip_ficha }}"
+  final: 10.10.1.15
+dns_interno: "{{ dns_interno_por_entorno[entorno] | default('') }}"
+
 ldap_base_dn: dc=litoralcafe,dc=mx
 idp_realm: litoralcafe
 idp_clientes_oidc: [portal-trazabilidad, tienda, monitoreo, webmail]
