@@ -1,5 +1,5 @@
 ---
-# Tailscale robusto al arrancar y ante cortes de red (#120). Solo en las VMs que ya tienen
+# Tailscale robusto al arrancar y ante cortes de red (#120) y con MTU fija (#123). Solo en las VMs que ya tienen
 # tailscaled (dev y nube); en una VM de `lan` sin Tailscale no hace nada.
 #
 # Causa: tailscaled solo espera a network-pre.target. La NAT (enp0s3) es allow-hotplug con DHCP y
@@ -29,6 +29,26 @@
         dest: /etc/systemd/system/tailscaled.service.d/10-raiz-red.conf
         mode: "0644"
       notify: Recargar systemd
+
+    - name: MTU de tailscale0 fija en cada arranque (#123)
+      ansible.builtin.template:
+        src: tailscaled-mtu.conf.j2
+        dest: /etc/systemd/system/tailscaled.service.d/20-raiz-mtu.conf
+        mode: "0644"
+      notify: Recargar systemd
+
+    - name: MTU actual de tailscale0
+      ansible.builtin.slurp:
+        src: /sys/class/net/tailscale0/mtu
+      register: comun_tailscale_mtu_actual
+      failed_when: false
+
+    - name: MTU de tailscale0 en caliente, sin reiniciar tailscaled (#123)
+      ansible.builtin.command: ip link set dev tailscale0 mtu {{ comun_tailscale_mtu }}
+      when:
+        - comun_tailscale_mtu_actual.content is defined
+        - (comun_tailscale_mtu_actual.content | b64decode | trim | int) != (comun_tailscale_mtu | int)
+      changed_when: true
 
     - name: Script del vigía de Tailscale
       ansible.builtin.template:
