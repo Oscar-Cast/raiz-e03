@@ -15,7 +15,7 @@ case "${estado:-NoState}" in
   *) exit 0 ;;
 esac
 
-if ! ip route show default | grep -q .; then
+if ! { ip route show default; ip -6 route show default; } 2>/dev/null | grep -q .; then
   echo "Tailscale en ${estado:-NoState}, pero sin ruta a internet: espero"
   exit 0
 fi
