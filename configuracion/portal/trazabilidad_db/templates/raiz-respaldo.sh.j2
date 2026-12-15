@@ -3,8 +3,12 @@
 # 1) pg_dump -Fc a {{ trazabilidad_respaldo_dir }} (y comprueba que pg_restore lo lee)
 # 2) lo sube a Blob con la identidad administrada de la VM (sin llaves: el token vive en memoria y
 #    va en un archivo 0600, nunca en la línea de comandos)
-# 3) lo copia al NAS si hay recurso configurado
-# 4) deja la métrica raiz_respaldo_ultimo_exito_segundos para el monitoreo
+# 3) lo copia al NAS si hay recurso configurado. No es fatal: el NAS vive en una laptop que puede
+#    estar apagada, y eso no debe invalidar el respaldo de Blob. Tiene su propia métrica.
+# 4) deja las métricas para el monitoreo:
+#    raiz_respaldo_ultimo_exito_segundos      local + Blob bien (alerta RespaldoTrazabilidadViejo)
+#    raiz_respaldo_nas_ultimo_exito_segundos  copia al NAS bien (solo si hay recurso)
+#    raiz_respaldo_nas_ok                     1/0 de la última corrida (solo si hay recurso)
 set -euo pipefail
 umask 077
 DIR={{ trazabilidad_respaldo_dir }}
@@ -39,10 +43,20 @@ curl -fsS -X PUT -T "$archivo" -H @"$tmp/auth" -H "x-ms-version: 2021-08-06" -H 
   "$BLOB/$(basename "$archivo")" -o /dev/null
 echo "   subido"
 
+nas_ok=""
 if [[ -n "$NAS" ]]; then
   echo "== NAS: $NAS"
-  smbclient "$NAS" -A /etc/raiz-respaldo-nas.cred -m SMB3 -e -c "put \"$archivo\" \"$(basename "$archivo")\"" > /dev/null
-  echo "   copiado"
+  nas_ok=0
+  for intento in $(seq 1 {{ trazabilidad_respaldo_nas_intentos }}); do
+    if smbclient "$NAS" -A /etc/raiz-respaldo-nas.cred -m SMB3 -e \
+         -c "put \"$archivo\" \"$(basename "$archivo")\"" > /dev/null; then
+      nas_ok=1; echo "   copiado (intento $intento)"; break
+    fi
+    echo "   intento $intento de {{ trazabilidad_respaldo_nas_intentos }} falló" >&2
+    (( intento < {{ trazabilidad_respaldo_nas_intentos }} )) && sleep {{ trazabilidad_respaldo_nas_espera_s }}
+  done
+  # Sin el NAS el respaldo sigue valiendo (local + Blob): se avisa y se sigue
+  [[ $nas_ok == 1 ]] || echo "AVISO: no se pudo copiar al NAS; el respaldo queda en local y en Blob" >&2
 fi
 
 # Locales: se quedan las {{ trazabilidad_respaldo_locales }} más recientes
@@ -51,4 +65,8 @@ ls -1t "$DIR"/"$BASE"-*.dump | tail -n +$(( {{ trazabilidad_respaldo_locales }} 
 metrica raiz_respaldo_ultimo_exito_segundos "$(date +%s)"
 metrica raiz_respaldo_bytes "$tam"
 metrica raiz_respaldo_duracion_segundos "$(( $(date +%s) - inicio ))"
+if [[ -n "$nas_ok" ]]; then
+  metrica raiz_respaldo_nas_ok "$nas_ok"
+  [[ $nas_ok == 1 ]] && metrica raiz_respaldo_nas_ultimo_exito_segundos "$(date +%s)"
+fi
 echo "OK: respaldo $(basename "$archivo") en $(( $(date +%s) - inicio )) s"

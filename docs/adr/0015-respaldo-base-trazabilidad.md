@@ -27,8 +27,16 @@ está en una laptop de BEN-COA, y la nube se apaga para ahorrar crédito.
   - El token vive en un archivo temporal 0600 y nunca va en la línea de comandos.
   - No hay nada nuevo en el vault.
 - **NAS (contrato con U4):** el mismo script copia el respaldo por SMB 3 cifrado a un recurso del NAS
-  (`trazabilidad_respaldo_nas_recurso`), con una cuenta de servicio del vault. Está desactivado
-  hasta que Abdel publique el recurso. Las versiones las guarda el rsnapshot del NAS (ADR 0004).
+  (`trazabilidad_respaldo_nas_recurso`), con una cuenta de servicio del vault. El recurso es
+  `//ben-coa-nas01/respaldos-db` (#101, #113), **siempre por el nombre de Tailscale**: la VNet de
+  Azure no tiene ruta a 10.10.0.0/16. Las versiones las guarda el rsnapshot del NAS (ADR 0004).
+  - **La copia al NAS no es fatal.** El NAS vive en una laptop que puede estar apagada; eso no debe
+    invalidar el respaldo de Blob ni disparar `RespaldoTrazabilidadViejo`. Se reintenta 4 veces
+    cada 30 s (al encender la nube Tailscale tarda en conectar) y, si no se logra, se avisa en el
+    registro y se sigue.
+  - Métricas separadas: `raiz_respaldo_ultimo_exito_segundos` = local + Blob bien;
+    `raiz_respaldo_nas_ultimo_exito_segundos` y `raiz_respaldo_nas_ok` = la copia al NAS. La alerta
+    de la copia al NAS es un contrato con U1.
 - **Prueba de restauración (`make respaldo-probar`):**
   - baja de **Blob** el respaldo más reciente (no el local, para probar la copia fuera de la VM);
   - lo restaura en una base temporal;
