@@ -24,10 +24,15 @@ demás. Sin secretos.
      cuerpo: '"base_de_datos": ?"ok"'     # expresión regular que debe aparecer
    ```
 3. Si deja de responder 2xx o el cuerpo no coincide durante 2 minutos → alerta `ServicioWebCaido`.
+   Con HTTPS, el certificado se valida siempre: si es autofirmado, el elemento lleva `ca` (ruta en
+   mon01 de la CA) y, si la URL usa una dirección que no está en su SAN, `nombre_tls`. A menos de 14
+   días de vencer → alerta `CertificadoPorVencer`.
 
 | Servicio | Endpoint | Responsable |
 |---|---|---|
 | Portal de trazabilidad (U7) | `http://nube-app01/salud` | Oscar |
+| Portal por su URL pública (U7, #73) | `https://<portal_fqdn_publico>/salud` (Let's Encrypt) | Oscar |
+| IdP Keycloak (U5, #107) | `https://hq-xal-idp01/realms/litoralcafe/.well-known/openid-configuration` (cuerpo `"issuer"`, CA del IdP) | Fátima |
 
 Los servidores DNS van en `mon_servicios_dns` (`nombre`, `host`, `servidor`, `consulta` y
 `respuesta` esperada); si no responden o dan otra IP durante 2 minutos → alerta `DnsCaido`.

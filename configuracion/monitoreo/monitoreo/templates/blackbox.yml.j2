@@ -12,7 +12,7 @@ modules:
       preferred_ip_protocol: ip4
       query_response:
         - expect: "^SSH-2.0-"
-{% for s in mon_servicios_web %}
+{% for s in mon_servicios_web if s.activo | default(true) | bool %}
   # {{ s.nombre }}: responde 2xx y el cuerpo confirma que sus dependencias están bien
   salud_{{ s.nombre | replace('-', '_') }}:
     prober: http
@@ -22,6 +22,15 @@ modules:
       valid_status_codes: []        # vacío = cualquier 2xx
       fail_if_body_not_matches_regexp:
         - '{{ s.cuerpo }}'
+{% if s.ca is defined or s.nombre_tls is defined %}
+      tls_config:
+{% if s.ca is defined %}
+        ca_file: {{ s.ca }}
+{% endif %}
+{% if s.nombre_tls is defined %}
+        server_name: {{ s.nombre_tls }}
+{% endif %}
+{% endif %}
 {% endfor %}
 {% for s in mon_servicios_dns %}
   # {{ s.nombre }}: {{ s.consulta }} debe resolver a {{ s.respuesta }} (la IP del inventario)

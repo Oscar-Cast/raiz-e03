@@ -105,6 +105,18 @@ groups:
           descripcion: "El endpoint de salud de {{ $labels.servicio }} no respondió 2xx o reportó una dependencia caída."
 {% endraw %}
 
+      # Un servicio web con HTTPS (portal público con Let's Encrypt, IdP) tiene el certificado por vencer
+      - alert: CertificadoPorVencer
+        expr: probe_ssl_earliest_cert_expiry{job=~"salud_.*"} - time() < {{ mon_cert_aviso_dias }} * 86400
+        for: 1h
+        labels:
+          severidad: aviso
+        annotations:
+{% raw %}
+          resumen: "El certificado de {{ $labels.servicio }} vence pronto"
+          descripcion: "Al certificado de {{ $labels.servicio }} ({{ $labels.instance }}) le quedan {{ $value | humanizeDuration }}."
+{% endraw %}
+
       # U6: el DNS interno (contenedor hq-xal-srv01) no responde o da una IP distinta a la del inventario
       - alert: DnsCaido
         expr: probe_success{job=~"dns_.*"} == 0
