@@ -72,6 +72,9 @@ puede cambiar en `inventario/hosts.yml`, variable `anfitrion`).
 - Windows se administra con Ansible por **SSH** (OpenSSH de Windows Server 2025, shell PowerShell).
 - En `lan` y `final` Ansible usa las IPs de la ficha; en `dev` (`make ... ENTORNO=dev`) usa
   los nombres de Tailscale.
+- **Las VMs se crean desde código y sin intervención manual** (requisito de U6/U8). Si vas a crear,
+  recrear o automatizar VMs, lee primero `docs/vms-sin-interaccion.md`: dice qué significa "listo",
+  el patrón probado en modo prueba en VMware (`aprovisionamiento/vmware/`) y qué le falta a cada laptop.
 
 ## Comandos útiles
 
