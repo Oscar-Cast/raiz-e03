@@ -105,6 +105,7 @@ aceptan varias MAC por cliente. Las Fases 0–3 siguen igual: solo omite lo de T
    sudo apt install -y make pipx gh && pipx ensurepath
    pipx install --include-deps ansible ansible-lint
    # Terraform: https://developer.hashicorp.com/terraform/install
+   sudo apt install gitleaks    # make secretos (#78): busca secretos en el historial
    # Claude Code: https://code.claude.com/docs/en/setup
    ssh-keygen -t ed25519 && gh auth login && gh ssh-key add ~/.ssh/id_ed25519.pub --title ctl01
    git clone git@github.com:<tu-usuario>/raiz-e03.git && cd raiz-e03

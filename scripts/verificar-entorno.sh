@@ -2,7 +2,7 @@
 # Verifica las herramientas del nodo de control (hq-xal-ctl01) o de la máquina de un operador.
 set -uo pipefail
 falta=0
-for cmd in git make python3 ansible ansible-playbook ansible-galaxy ansible-lint tailscale gh claude terraform; do
+for cmd in git make python3 ansible ansible-playbook ansible-galaxy ansible-lint tailscale gh claude terraform gitleaks; do
   if command -v "$cmd" >/dev/null; then
     printf "  OK     %s\n" "$cmd"
   else

@@ -7,6 +7,7 @@ de U3: la factura a un cliente europeo llega a spam porque sale de un dominio pe
 1. Une la VM a `ad.litoralcafe.mx` (DNS del adaptador `Puente-ficha` al DC; Tailscale no toma el
    DNS; SSH y ping en todos los perfiles de firewall). Tailscale arranca con retraso y los servicios
    tienen 3 min para arrancar (`correo_servicios_espera_ms`): con poca RAM quedaba detenido al encender.
+   Ese tiempo vale para todos los servicios y se fija en todos los entornos, aunque no haya Tailscale.
 2. Descarga el instalador oficial (SHA-256 fijado) y lo instala sin interfaz y **sin `/LOG`**: el
    log de Inno Setup guardaría la contraseña de administración. Si existe, lo borra.
 3. Firewall: 25, 587 y 143 solo desde `correo_redes_permitidas` (10.10.0.0/16 y Tailscale).
@@ -19,7 +20,9 @@ de U3: la factura a un cliente europeo llega a spam porque sale de un dominio pe
      25 con STARTTLS opcional (entre servidores), **587 y 143 con STARTTLS obligatorio**;
    - **rangos de seguridad** declarados: nadie hace relay de externo a externo, autenticarse exige
      TLS, y desde fuera de la red interna nadie envía como `@litoralcafe.mx` sin autenticarse. En `dev`, la
-     IP de Tailscale de ben-coa-mail01 se resuelve al aplicar: si esa VM se recrea, vuelve a aplicar el rol;
+     IP de Tailscale de ben-coa-mail01 se resuelve al aplicar: si esa VM se recrea, vuelve a aplicar el rol.
+     Borra antes su equipo viejo en la consola de Tailscale: si sigue ahí, el nombre resuelve a la IP
+     vieja, la corrida pasa y ben-coa-mail01 no entra en su rango;
    - dominio `litoralcafe.mx` con firma **DKIM** (selector `raiz2026`, RSA SHA-256, relaxed/relaxed);
    - buzones de `correo_buzones` **autenticados contra AD** (`LITORAL\<uid>`): si la cuenta se
      deshabilita en AD, el buzón deja de aceptar inicio de sesión;

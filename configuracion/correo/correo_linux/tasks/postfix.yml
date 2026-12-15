@@ -88,7 +88,8 @@
   ansible.builtin.assert:
     that: >-
       entorno in ['lan', 'final'] or
-      (correo_linux_windows_ips | length == 2 and correo_linux_windows_ips[1] is match('^100\\.'))
+      (correo_linux_windows_ips | length == 2 and correo_linux_windows_ips[1]
+       is match('^100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(\\.[0-9]{1,3}){2}$'))
     fail_msg: >-
       El controlador no resolvió {{ correo_linux_windows_host }} a una IP de Tailscale
       ({{ correo_linux_windows_ips }}); se rechazaría el correo de Córdoba. Revisa MagicDNS o tailnet_sufijo.
