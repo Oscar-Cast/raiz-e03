@@ -265,8 +265,8 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 16,
-        "x": 8,
+        "w": 12,
+        "x": 12,
         "y": 9
       },
       "description": "Alertas que Prometheus tiene disparadas ahora (sin Watchdog). Alertmanager las manda por correo a ti@.",
@@ -324,6 +324,74 @@
         "showHeader": true,
         "cellHeight": "sm"
       }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Último respaldo de la base",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-raiz"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 4,
+        "x": 8,
+        "y": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raiz"
+          },
+          "expr": "time() - raiz_respaldo_ultimo_exito_segundos",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 93600
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "sin datos (nube apagada o sin respaldos)"
+        },
+        "overrides": []
+      },
+      "description": "Tiempo desde el último respaldo bueno de la base de trazabilidad (nube-db01, ADR 0015). Rojo a partir de 26 h, igual que la alerta RespaldoTrazabilidadViejo (#101)."
     },
     {
       "id": 6,

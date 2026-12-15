@@ -66,6 +66,10 @@ mon_caido_tras: 2m           # tiempo sin responder antes de alertar
 mon_web_caido_tras: 1m30s
 mon_disco_libre_min: 0.15     # alerta si queda menos del 15 % libre
 mon_cert_aviso_dias: 14       # Let's Encrypt renueva a los 30 días del vencimiento: 14 = falló la renovación
+mon_respaldo_max_horas: 26   # respaldo diario de la base (#101): alerta si el último bueno tiene más horas
+# nube-db01 encendida y sin ninguna métrica de respaldo: la nube se enciende por ratos, así que se
+# mide en horas seguidas encendida (el timer con Persistent=true respalda a los pocos minutos de prender)
+mon_respaldo_ausente_tras: 2h
 
 # Alertas por correo (U3, contrato en docs/contratos/correo.md): se envían por el 587 del correo
 # Linux (ben-coa-mail01, MX de mail.litoralcafe.mx) con STARTTLS obligatorio y la cuenta de servicio

@@ -29,6 +29,8 @@ se entera de las fallas cuando alguien se queja). Decisión en
    | `ServicioWebCaido` | el endpoint de salud no da 2xx o reporta una dependencia caída por 1 min 30 s | crítica |
    | `CertificadoPorVencer` | a un servicio web con HTTPS le quedan menos de 14 días de certificado por 1 h | aviso |
    | `DnsCaido` | el DNS interno no responde o no da la IP del inventario por 2 min (U6) | crítica |
+   | `RespaldoTrazabilidadViejo` | el último respaldo bueno de la base (nube-db01) tiene más de 26 h, por 10 min. Con la nube apagada no hay métrica y no salta (#101) | aviso |
+   | `RespaldoTrazabilidadAusente` | nube-db01 lleva 2 h seguidas encendida (su agente responde) y no hay ningún respaldo (#101) | aviso |
    | `MonitoreoDegradado` | Prometheus, Alertmanager o blackbox no responden por 2 min | crítica |
    | `SinSondeos` | no hay resultados de ping por 5 min (el monitoreo está ciego) | crítica |
    | `Watchdog` | siempre activa; prueba que la cadena funciona (no manda correo) | ninguna |

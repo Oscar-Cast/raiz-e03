@@ -16,10 +16,17 @@ lo que alguien borró. Decisión completa en [ADR 0004](../../../docs/adr/0004-n
    - escribe solo el grupo de la planta (`planta-<sitio>`) y `ti`;
    - `calidad-exportacion` lee las tres (ficha, sección 4), con ACL que heredan los archivos nuevos;
    - SMB3 como mínimo, sin invitados.
+   - **Recursos de servicio** (`nas_recursos_servicio`), hoy `respaldos-db` para el respaldo diario
+     de la base de trazabilidad (nube-db01, #101): oculto, SMB 3 con **cifrado obligatorio**,
+     escribe solo su grupo (`respaldo-db`), `ti` solo lee (ACL heredada, para restaurar) y nadie
+     más entra. Está dentro de `compartidos/`, así que rsnapshot lo versiona; lo que pase de
+     `dias` (14) se borra del recurso con `systemd-tmpfiles` (`/etc/tmpfiles.d/nas-recursos-servicio.conf`,
+     por fecha de modificación) y sigue en los respaldos.
 5. **Cuentas de Samba locales** (`nas_usuarios_smb`): usuario del sistema sin shell ni inicio de
    sesión, en los grupos de sus recursos, con contraseña de Samba del vault. La compara iniciando
    sesión con `smbclient` y solo la cambia si no coincide (idempotente; un cambio en el vault se
-   aplica en la siguiente corrida). Hoy: `nas-prueba` en `planta-coatepec`.
+   aplica en la siguiente corrida). Hoy: `nas-prueba` en `planta-coatepec` y `svc-respaldo-db` en
+   `respaldo-db`.
 6. Respaldos versionados con **rsnapshot** en `/srv/nas/respaldos/`: 7 diarios, 4 semanales y
    6 mensuales, con temporizadores de systemd.
 7. **Prueba de restauración automática** cada domingo (`nas-prueba-restauracion`): crea un archivo
@@ -36,13 +43,15 @@ lo que alguien borró. Decisión completa en [ADR 0004](../../../docs/adr/0004-n
 | `nas_grupo_lectura` / `nas_grupo_admin` | `calidad-exportacion` / `ti` |
 | `nas_respaldo_retencion` | diario 7 · semanal 4 · mensual 6 |
 | `nas_prueba_recurso` | `huatusco` |
-| `nas_usuarios_smb` | `nas-prueba` (grupo `planta-coatepec`, clave `vault_nas_prueba_password`) |
+| `nas_recursos_servicio` | `respaldos-db` (grupo `respaldo-db`, 14 días) |
+| `nas_usuarios_smb` | `nas-prueba` (grupo `planta-coatepec`, clave `vault_nas_prueba_password`); `svc-respaldo-db` (grupo `respaldo-db`, clave `vault_nas_respaldo_db_password`) |
 
 En otro hipervisor los nombres `by-path` cambian: revisa `ls -l /dev/disk/by-path/` y ajusta
 `nas_raid_discos` y `nas_raid_repuestos`.
 
 ## Secretos
-`vault_nas_prueba_password`: contraseña de Samba de `nas-prueba`. Nunca se imprime: las tareas que
+`vault_nas_prueba_password` y `vault_nas_respaldo_db_password`: contraseñas de Samba de `nas-prueba`
+y de `svc-respaldo-db`. Nunca se imprimen: las tareas que
 la usan llevan `no_log` y la pasan por stdin (`stdin:` del módulo), nunca en la línea de comandos ni
 con `environment:`, que Ansible pone como prefijo del comando remoto (visible en `ps` y en el
 journal de sudo del NAS).
@@ -78,6 +87,8 @@ Las dos pruebas montan `coatepec` como `nas-prueba`, escriben y leen un archivo,
 - Estado del arreglo: `cat /proc/mdstat` o `mdadm --detail /dev/md0`.
 - Restaurar un archivo: copiarlo de `/srv/nas/respaldos/<diario|semanal|mensual>.N/localhost/srv/nas/compartidos/<planta>/`.
 - Respaldo manual: `systemctl start nas-respaldo-diario`.
+- Respaldos de la base: `ls -l /srv/nas/compartidos/respaldos-db/`; para restaurar, copiar el dump a
+  nube-db01 (TI lee el recurso). Los de más de 14 días están en `/srv/nas/respaldos/*/localhost/srv/nas/compartidos/respaldos-db/`.
 
 ## Pendiente (fuera de este rol)
 - **Personas reales en Samba**: hoy solo existe la cuenta de prueba. Agregar a las personas de cada

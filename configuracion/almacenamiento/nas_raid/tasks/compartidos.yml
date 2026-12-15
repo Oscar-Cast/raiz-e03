@@ -3,7 +3,9 @@
   ansible.builtin.group:
     name: "{{ item }}"
     state: present
-  loop: "{{ (nas_compartidos | map(attribute='grupo') | list) + [nas_grupo_lectura, nas_grupo_admin] }}"
+  loop: >-
+    {{ (nas_compartidos | map(attribute='grupo') | list)
+       + (nas_recursos_servicio | map(attribute='grupo') | list) + [nas_grupo_lectura, nas_grupo_admin] }}
 
 - name: Carpeta de cada planta (solo su grupo escribe; el bit setgid conserva el grupo)
   ansible.builtin.file:
@@ -29,6 +31,43 @@
       - { grupo: "{{ nas_grupo_lectura }}", permisos: rx, defecto: true }
       - { grupo: "{{ nas_grupo_admin }}", permisos: rwx, defecto: false }
       - { grupo: "{{ nas_grupo_admin }}", permisos: rwx, defecto: true }
+
+- name: Carpeta de cada recurso de servicio (solo su grupo escribe)
+  ansible.builtin.file:
+    path: "{{ nas_raid_montaje }}/compartidos/{{ item.nombre }}"
+    state: directory
+    owner: root
+    group: "{{ item.grupo }}"
+    mode: "2770"
+  loop: "{{ nas_recursos_servicio }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+
+- name: TI lee los recursos de servicio para restaurar (también los archivos nuevos), sin escribir
+  ansible.posix.acl:
+    path: "{{ nas_raid_montaje }}/compartidos/{{ item.0.nombre }}"
+    entity: "{{ nas_grupo_admin }}"
+    etype: group
+    permissions: rx
+    default: "{{ item.1 }}"
+    state: present
+  loop: "{{ nas_recursos_servicio | product([false, true]) | list }}"
+  loop_control:
+    label: "{{ item.0.nombre }}{{ ' (por omisión)' if item.1 else '' }}"
+
+# `m:` = solo cuenta la fecha de modificación: rsnapshot lee los archivos cada día y, con la de
+# acceso, nunca envejecerían. systemd-tmpfiles-clean.timer (de Debian) lo aplica una vez al día.
+- name: Borrar del recurso lo que pase de sus días (las versiones quedan en rsnapshot)
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/nas-recursos-servicio.conf
+    content: |
+      # Administrado por Ansible (rol nas_raid). Limpieza de los recursos de servicio del NAS.
+      {% for r in nas_recursos_servicio %}
+      e {{ nas_raid_montaje }}/compartidos/{{ r.nombre }} - - - m:{{ r.dias }}d
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
 
 - name: Configuración de Samba
   ansible.builtin.template:

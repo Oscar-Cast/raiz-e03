@@ -12,6 +12,16 @@ demás. Sin secretos.
   abiertos el **22** y el **9100** para mon01, y **no** reiniciar `nftables.service` ni hacer
   `flush ruleset` (borraría esa tabla; el rol la vuelve a cargar en la siguiente corrida).
 
+## Cómo publica un host una métrica propia (textfile)
+`node_exporter` de Debian lee los archivos `*.prom` de `/var/lib/prometheus/node-exporter/` y los
+publica con las métricas del host (sin configurar nada). Un servicio escribe ahí su archivo de
+forma atómica (a un temporal en la misma carpeta y `mv`), con nombres que empiecen por `raiz_`.
+Las alertas sobre esas métricas se piden a Abdel con un issue de contrato.
+
+| Métrica | Host | Escribe | Alerta |
+|---|---|---|---|
+| `raiz_respaldo_ultimo_exito_segundos` (hora Unix del último respaldo bueno), `raiz_respaldo_bytes`, `raiz_respaldo_duracion_segundos` | nube-db01 | `raiz-respaldo.sh` (Oscar, #101) | `RespaldoTrazabilidadViejo` > 26 h; `RespaldoTrazabilidadAusente` si db01 lleva 2 h seguidas encendida y no la escribió |
+
 ## Cómo registra un servicio web su chequeo
 1. Exponer un endpoint de salud por HTTP que responda **2xx** y, en el cuerpo, algo que confirme
    sus dependencias (p. ej. `{"estado":"ok","base_de_datos":"ok"}`).

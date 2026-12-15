@@ -1,0 +1,113 @@
+---
+# U1 (#101): prueba de unidad de las alertas del respaldo de la base de trazabilidad con
+# `promtool test rules`, sin tocar la configuración de Prometheus: renderiza reglas.yml.j2 del rol
+# monitoreo en una carpeta temporal de mon01 (que trae promtool) y simula cuatro escenarios:
+#   1. respaldo viejo con db01 encendida -> RespaldoTrazabilidadViejo a las 26 h + 10 min, no antes
+#   2. nube apagada (sin métrica ni agente) -> ninguna de las dos (eso lo avisa HostCaido)
+#   3. db01 encendida y sin ningún respaldo -> RespaldoTrazabilidadAusente a las 2 h, no antes
+#   4. respaldo reciente -> nada
+# Uso: ansible-playbook pruebas/alerta-respaldo-db.yml (+ -e entorno=dev --vault-password-file .vault_pass)
+- name: "Prueba de unidad: alertas del respaldo de la base"
+  hosts: monitoreo
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../configuracion/monitoreo/monitoreo/defaults/main.yml
+  tasks:
+    - name: Carpeta temporal
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: r101
+      register: t
+    - name: Reglas del rol monitoreo (plantilla de esta rama)
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../configuracion/monitoreo/monitoreo/templates/reglas.yml.j2"
+        dest: "{{ t.path }}/reglas.yml"
+        mode: "0644"
+    - name: Pruebas de unidad de la alerta
+      ansible.builtin.copy:
+        dest: "{{ t.path }}/prueba.yml"
+        mode: "0644"
+        content: |
+          rule_files: [reglas.yml]
+          evaluation_interval: 1m
+          tests:
+            # 1) Respaldo viejo: el último bueno fue en t=0 y db01 sigue encendida
+            - interval: 1m
+              input_series:
+                - series: 'raiz_respaldo_ultimo_exito_segundos{instance="nube-db01",job="nodos"}'
+                  values: '0x1700'
+                - series: 'up{instance="nube-db01",job="nodos"}'
+                  values: '1x1700'
+              alert_rule_test:
+                - eval_time: 1500m
+                  alertname: RespaldoTrazabilidadViejo
+                  exp_alerts: []
+                - eval_time: 1580m
+                  alertname: RespaldoTrazabilidadViejo
+                  exp_alerts:
+                    - exp_labels: {severidad: aviso, instance: nube-db01, job: nodos}
+                      exp_annotations:
+                        resumen: 'El respaldo de la base de trazabilidad no sale bien desde hace 1d 2h 20m 0s'
+                        descripcion: >-
+                          Último respaldo bueno en nube-db01 hace 1d 2h 20m 0s.
+                          Revisa `journalctl -u raiz-respaldo` en nube-db01.
+            # 2) Nube apagada: ni métrica ni agente durante 30 h -> no salta (lo avisa HostCaido)
+            - interval: 1m
+              input_series:
+                - series: 'up{instance="nube-db01",job="nodos"}'
+                  values: '0x1800'
+              alert_rule_test:
+                - eval_time: 1790m
+                  alertname: RespaldoTrazabilidadViejo
+                  exp_alerts: []
+                - eval_time: 1790m
+                  alertname: RespaldoTrazabilidadAusente
+                  exp_alerts: []
+            # 3) db01 encendida y sin ningún respaldo: salta a las 2 h (mon_respaldo_ausente_tras), no antes
+            - interval: 1m
+              input_series:
+                - series: 'up{instance="nube-db01",job="nodos"}'
+                  values: '1x1700'
+              alert_rule_test:
+                - eval_time: 110m
+                  alertname: RespaldoTrazabilidadAusente
+                  exp_alerts: []
+                - eval_time: 125m
+                  alertname: RespaldoTrazabilidadAusente
+                  exp_alerts:
+                    - exp_labels: {severidad: aviso}
+                      exp_annotations:
+                        resumen: 'nube-db01 lleva 2h encendida y no hay ningún respaldo de la base'
+                        descripcion: >-
+                          No existe raiz_respaldo_ultimo_exito_segundos. Revisa
+                          `systemctl status raiz-respaldo.timer` y `journalctl -u raiz-respaldo` en nube-db01.
+            # 4) Respaldo reciente: nada
+            - interval: 1m
+              input_series:
+                - series: 'raiz_respaldo_ultimo_exito_segundos{instance="nube-db01",job="nodos"}'
+                  values: '90000+60x1700'
+              alert_rule_test:
+                - eval_time: 1600m
+                  alertname: RespaldoTrazabilidadViejo
+                  exp_alerts: []
+    - name: Validar las reglas y correr la prueba de unidad (promtool)
+      ansible.builtin.shell: |
+        set -o pipefail
+        cd {{ t.path }}
+        promtool check rules reglas.yml 2>&1 | tail -2
+        promtool test rules prueba.yml 2>&1 | tail -40
+      args:
+        executable: /bin/bash
+      register: r
+      changed_when: false
+      failed_when: false
+    - name: Borrar la carpeta temporal
+      ansible.builtin.file:
+        path: "{{ t.path }}"
+        state: absent
+    - name: Las reglas son válidas y las alertas del respaldo se comportan como se espera
+      ansible.builtin.assert:
+        that: r.stdout_lines | select('search', 'SUCCESS') | list | length == 2
+        fail_msg: "{{ r.stdout }}"
+        success_msg: "OK: RespaldoTrazabilidadViejo y RespaldoTrazabilidadAusente (4 escenarios)"
