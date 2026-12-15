@@ -21,6 +21,9 @@ identidad para el IdP, el correo y el portal. Lo que consumen los demás está e
    `ou=servicios`.
 4. Usuarios semilla (`inetOrgPerson` + `shadowAccount`): `rsolis`, `imendoza`, `preyes`, `turibe`.
    Más las cuentas de TI del equipo (`fpardinas`, `amendez`, grupo `ti`) para operar Grafana y Prometheus.
+   Y la cuenta de prueba del SSO `uprueba` (#77), fuera de `ti` (sin OTP). Una persona con `password_var`
+   recibe su contraseña del vault como las cuentas de servicio: se comprueba con `ldapwhoami` y solo se
+   fija si no entra (idempotente). Las demás personas siguen con `ldappasswd` a mano (runbook, 5b).
 5. Cuentas de servicio de solo lectura en `ou=servicios` (`cn=idp`), con la contraseña del vault
    fijada por root con un archivo temporal que se borra siempre.
 6. Temporales `tmp-*`: `pwdEndTime` (y `shadowExpire` para PAM) al 1 de marzo de la temporada. Se
@@ -32,7 +35,7 @@ identidad para el IdP, el correo y el portal. Lo que consumen los demás está e
 ## Variables principales
 | Variable | Por omisión |
 |---|---|
-| `ldap_usuarios` | los cuatro jefes de la ficha y las cuentas de TI del equipo (`fpardinas`, `amendez`) |
+| `ldap_usuarios` | los cuatro jefes de la ficha, las cuentas de TI del equipo (`fpardinas`, `amendez`) y la cuenta de prueba `uprueba` (`password_var: vault_ldap_usuario_prueba_password`) |
 | `ldap_grupos` | cinco grupos; `calidad-exportacion` lleva `cn=sin-miembros,ou=servicios` como marcador |
 | `ldap_servicios` | `idp` (Keycloak) |
 | `ldap_usuarios_baja` | `[]` |
