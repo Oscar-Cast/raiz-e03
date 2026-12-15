@@ -1,0 +1,21 @@
+# Instalación automática de Proxmox VE para hq-xal-hv01 (proxmox-auto-install-assistant).
+# __HASH_ROOT__ se sustituye al construir la ISO (construir-isos.sh).
+[global]
+keyboard = "es"
+country = "mx"
+fqdn = "hq-xal-hv01.int.litoralcafe.mx"
+mailto = "ti@litoralcafe.mx"
+timezone = "America/Mexico_City"
+root-password-hashed = "__HASH_ROOT__"
+reboot-mode = "power-off"
+
+[network]
+source = "from-dhcp"
+
+[disk-setup]
+filesystem = "ext4"
+disk-list = ["sda"]
+
+[first-boot]
+source = "from-iso"
+ordering = "network-online"

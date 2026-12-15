@@ -21,7 +21,7 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
 | Laptop | Hipervisor | VMs | Cómo se crean |
 |---|---|---|---|
 | orquestador | VirtualBox | hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 (hq-xal-ctl01 aparte, #72) | `crear-vm.ps1 -Nombre <host>`: crea **y prepara** sin entrar a la VM (#69) |
-| abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | A mano en VMware |
+| abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | `aprovisionamiento/vmware/crear-vm.ps1` |
 | fatima | VirtualBox | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) | A mano |
 
 Las tres laptops siguen la **misma interfaz** (decisión en #80): `aprovisionamiento/<carpeta>/crear-vm.ps1
@@ -46,21 +46,30 @@ VM preparada, y una línea por VM en `tiempos.csv` (`fecha,nombre,perfil,crear_s
   - Tiempos en `%USERPROFILE%\VirtualBox VMs\tiempos.csv` (sirven para el RTO).
   - Por dentro usa `crear-vm-debian.ps1` (instalación desatendida con la plantilla preseed; adaptador
     1 NAT con SSH en `127.0.0.1:<PuertoSsh>`, adaptador 2 Puente). **No se usa para las VMs de Abdel.**
-- **VMs de Abdel (VMware):** se crean a mano con los mismos dos adaptadores (1 NAT, 2 puente).
-  ben-coa-nas01 lleva además un controlador SCSI con 4 discos extra (3 del RAID 5 y 1 de repuesto).
-  El rol `nas_raid` los busca por `/dev/disk/by-path` del controlador SCSI de VMware
-  (`pci-0000:00:10.0`, en `inventario/host_vars/ben-coa-nas01.yml`). **Si el NAS se recrea en
-  VirtualBox**, primero hay que cambiar `nas_raid_discos` y `nas_raid_repuestos` en ese archivo
-  (en VirtualBox las rutas son `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
+- **VMs de Abdel (VMware):** `aprovisionamiento/vmware/crear-vm.ps1` crea el `.vmx` y los discos,
+  instala Debian 13 o Proxmox VE sin intervención y ejecuta dentro `preparar-vm-debian.sh` (paso 2)
+  con la llave de Tailscale que recibe. Mide cada fase en `tiempos.csv`. Las ISOs desatendidas se
+  construyen una vez con `construir-isos.sh`. Detalles en
+  [aprovisionamiento/vmware/README.md](../aprovisionamiento/vmware/README.md).
+  ```
+  $env:TS_AUTHKEY = '<SECRETO>'
+  .\aprovisionamiento\vmware\crear-vm.ps1 -Nombre ben-coa-nas01   # llaves de GitHub e IP de la ficha: maquinas.psd1 e inventario
+  ```
+  ben-coa-nas01 lleva un controlador SCSI con 4 discos extra (3 del RAID 5 y 1 de repuesto) en la
+  ranura PCI 16. El rol `nas_raid` los busca por `/dev/disk/by-path` (`pci-0000:00:10.0`, en
+  `inventario/host_vars/ben-coa-nas01.yml`). **Si el NAS se recrea en VirtualBox**, primero hay que
+  cambiar `nas_raid_discos` y `nas_raid_repuestos` en ese archivo (en VirtualBox las rutas son
+  `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
   `configuracion/virtualizacion/proxmox/README.md` también da por hecho VMware para hv01 (`vmbr0` por
   NAT y sin virtualización anidada por Hyper-V/WSL2).
-- **Windows Server 2025** y **Proxmox (hv01):** se instalan a mano con los mismos dos adaptadores.
+- **Windows Server 2025:** se instala a mano con los mismos dos adaptadores.
 - No cambies la red desde la interfaz del hipervisor después de crear la VM: el adaptador 1 es NAT
   y el 2 es Puente.
 
 ### 2. Preparar cada VM (dentro de la VM, como root / Administrador)
 
-- Debian en VirtualBox: ya lo hizo `crear-vm.ps1` (paso 1). Para las demás Debian:
+- Debian en VirtualBox y las VMs de VMware: ya lo hizo su `crear-vm.ps1` (paso 1). Para las
+  demás Debian:
   `scripts/preparar-vm-debian.sh <host> <usuarios-github...>`
   - **Siempre** `IP_FICHA=<ip de la ficha>`, también en `dev`: los roles la usan en todos los
     entornos (el rol `ldap` verifica binds en `ldap://<ip_ficha>`). Sin ella, `make aplicar` falla (#69).
@@ -213,7 +222,11 @@ Tiempo medido (RTO de la base): ver la tabla del #87.
   Se pierden los datos de PostgreSQL: al arrancar con la base vacía, el portal vuelve a cargar los
   lotes de demostración (`contenedores/portal/app/main.py`).
 - VMs locales: apagar y eliminar desde su hipervisor, y quitar las máquinas en la consola de
-  Tailscale.
+  Tailscale. VMs de Abdel (VMware): `aprovisionamiento\vmware\destruir-vm.ps1 -Nombre <host>`.
+- **Reconstruir un solo host** (simulacro; contrato #83): VMs de Abdel con
+  `aprovisionamiento\vmware\reconstruir-vm.ps1 -Nombre <host> -UsuariosGitHub <...>` (llave en
+  `$env:TS_AUTHKEY`). Borra y recrea la VM, la deja en la tailnet y anota el RTO en
+  `reconstrucciones.csv`. Después, desde ctl01: paso 3 (huellas) y `make probar LIMITE=<host>`.
 - **Antes de borrar idp01:** los respaldos de Keycloak están en la misma VM
   (`/var/backups/keycloak`). Para conservar los OTP, copia el último fuera de la VM, a un lugar
   privado porque contiene secretos. Si no, las cuentas de `ti` vuelven a configurar su OTP.
