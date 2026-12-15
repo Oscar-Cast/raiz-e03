@@ -90,7 +90,12 @@ if ($Interno) {
 
 # --- Desde la sesion SSH (o cualquier otra) ---
 if (-not $Nombre) { throw 'Indica -Nombre <host> (igual que crear-vm.ps1)' }
-$usuario = "$env:USERDOMAIN\$env:USERNAME"
+# Por OpenSSH, USERDOMAIN vale WORKGROUP (no el nombre del equipo) y "WORKGROUP\abdel" no existe:
+# icacls fallaba con 1332 (prueba conjunta del 14-dic). La identidad del proceso da el nombre real
+# (LOKI\abdel) tambien por SSH, y el SID no depende de nombres.
+$yo = [Security.Principal.WindowsIdentity]::GetCurrent()
+$usuario = $yo.Name
+$sid = $yo.User.Value
 
 # Restos de lanzamientos cortados (Ctrl+C o corte de SSH antes del finally)
 Get-ScheduledTask -TaskPath $ruta -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'crear *' -and $_.State -ne 'Running' } |
@@ -112,7 +117,7 @@ $id = '{0:yyyyMMdd-HHmmss}-{1}-{2}' -f (Get-Date), $Nombre, ([guid]::NewGuid().T
 $trabajo = Join-Path $raizRemoto $id
 New-Item -ItemType Directory -Force $trabajo | Out-Null
 # Solo el usuario (y SYSTEM) leen la carpeta del trabajo; si no se pueden fijar los permisos, no sigue
-icacls.exe $trabajo /inheritance:r /grant:r "${usuario}:(OI)(CI)F" /grant:r '*S-1-5-18:(OI)(CI)F' | Out-Null
+icacls.exe $trabajo /inheritance:r /grant:r "*${sid}:(OI)(CI)F" /grant:r '*S-1-5-18:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE -ne 0) { Remove-Item $trabajo -Recurse -Force -ErrorAction SilentlyContinue; throw "icacls no pudo restringir $trabajo (codigo $LASTEXITCODE)" }
 
 $tarea = "crear $id"
