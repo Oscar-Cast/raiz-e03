@@ -169,7 +169,7 @@ canal privado. Las cuentas de `ti` configuran su OTP en el primer login (MFA obl
 ### 6. Verificaciones
 
 ```
-make verificar-servicios ENTORNO=<dev|final>   # debe terminar con "OK: monitoreo, NAS, hipervisor, DNS interno, AD, LDAP, IdP, correo y portal funcionan"
+make verificar-servicios ENTORNO=<dev|final>   # debe terminar con "OK: monitoreo, NAS, hipervisor, DNS interno, AD, LDAP, IdP, SSO, correo y portal funcionan"
 make carga SERVICIO=portal|nas|ad              # opcional: pruebas de carga (U2, docs/pruebas-carga/)
 ```
 Incluye LDAP (bind con StartTLS de `cn=idp` desde idp01), IdP (`.well-known` del realm y su
