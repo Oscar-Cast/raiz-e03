@@ -1,0 +1,84 @@
+---
+# Verificación funcional del SSO (U5, #77): la cuenta de prueba uprueba, creada por el rol ldap con
+# su contraseña del vault, inicia sesión en dos servicios distintos (dos clientes OIDC): el portal
+# de trazabilidad y la tienda. Corre en el nodo de control, como las de pruebas/verificaciones/;
+# si nube-app01 o idp01 quedan fuera de --limit (#90) se anota como omitida.
+#
+#   ansible-playbook -i inventario/hosts.yml -e entorno=dev --vault-password-file .vault_pass \
+#     configuracion/directorio/idp/verificacion/sso.yml
+- name: "Verificación funcional: SSO con la cuenta de prueba"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    sso_idp: "{{ groups['idp'] | first }}"
+    sso_portal_inv: "{{ groups['app'] | first }}"
+    # El nombre del inventario: es el origen que el IdP acepta (http://nube-app01, contrato oidc.md)
+    sso_portal: "http://{{ sso_portal_inv }}"
+    sso_usuario: uprueba
+    sso_apps: [trazabilidad, tienda]
+    en_limite: "{{ query('inventory_hostnames', ansible_limit | default('all')) }}"
+  tasks:
+    - name: "Fuera del límite: el SSO no se verifica"
+      ansible.builtin.set_fact:
+        verificacion_omitidas: "{{ verificacion_omitidas | default([]) + ['SSO (' ~ sso_usuario ~ ')'] }}"
+      when: sso_idp not in en_limite or sso_portal_inv not in en_limite
+
+    - name: Verificar SSO
+      when: sso_idp in en_limite and sso_portal_inv in en_limite
+      block:
+        # El certificado del IdP es autofirmado: se valida con él mismo como CA, como hace el portal.
+        # Al delegar hay que fijar ansible_host (el del inventario se calcula con inventory_hostname)
+        # y la conexión por SSH (el play es local y la delegación la heredaría).
+        - name: Certificado del IdP (desde hq-xal-idp01)
+          ansible.builtin.slurp:
+            src: /opt/keycloak/certs/tls.crt
+          delegate_to: "{{ sso_idp }}"
+          vars:
+            ansible_connection: ssh
+            ansible_host: "{{ hostvars[sso_idp].ip_ficha if entorno in ['lan', 'final'] else sso_idp ~ tailnet_sufijo }}"
+          become: true
+          register: sso_crt
+
+        - name: Archivo temporal con la CA del IdP
+          ansible.builtin.tempfile:
+            suffix: .crt
+          register: sso_ca
+          changed_when: false
+
+        - name: CA del IdP
+          ansible.builtin.copy:
+            content: "{{ sso_crt.content | b64decode }}"
+            dest: "{{ sso_ca.path }}"
+            mode: "0600"
+          changed_when: false
+
+        - name: "La cuenta de prueba entra al portal de trazabilidad y a la tienda"
+          ansible.builtin.command:
+            argv: "{{ ['python3', playbook_dir ~ '/sso.py', sso_portal, sso_ca.path, sso_usuario] + sso_apps }}"
+            stdin: "{{ vault_ldap_usuario_prueba_password }}"
+          register: sso_login
+          changed_when: false
+          no_log: true   # el stdin lleva la contraseña
+
+        - name: Resultado del inicio de sesión
+          ansible.builtin.debug:
+            msg: "{{ sso_login.stdout_lines }}"
+      rescue:
+        - name: Anotar la falla
+          ansible.builtin.set_fact:
+            verificacion_fallas: >-
+              {{ verificacion_fallas | default([]) + ['SSO (' ~ sso_usuario ~ '): ' ~ ansible_failed_task.name
+                 ~ ' → ' ~ (sso_login.stdout | default(ansible_failed_result.msg | default('falló')))] }}
+
+        - name: Detener aquí si la verificación se corre sola
+          ansible.builtin.fail:
+            msg: "{{ verificacion_fallas | last }}"
+          when: not (verificar_todo | default(false) | bool)
+      always:
+        - name: Borrar la CA temporal
+          ansible.builtin.file:
+            path: "{{ sso_ca.path }}"
+            state: absent
+          changed_when: false
+          when: sso_ca.path is defined
