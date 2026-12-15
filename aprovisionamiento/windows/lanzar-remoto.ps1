@@ -86,7 +86,7 @@ if ($Interno) {
 
 # --- Desde la sesión SSH ---
 if (-not $Nombre) { throw 'Indica -Nombre <host> (igual que crear-vm.ps1)' }
-# Por SSH, $env:USERDOMAIN vale WORKGROUP y no el nombre del equipo: icacls fallaba con 1332
+# Por SSH, $env:USERDOMAIN toma el nombre del grupo de trabajo (p. ej. LICIC) y no el del equipo: icacls fallaba con 1332
 # (prueba conjunta del 14-dic, mismo arreglo que aprovisionamiento/vmware). La identidad del
 # proceso da el nombre real también por SSH, y el SID no depende de nombres.
 $yo = [Security.Principal.WindowsIdentity]::GetCurrent()
