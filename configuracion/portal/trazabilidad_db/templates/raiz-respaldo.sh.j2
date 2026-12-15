@@ -48,7 +48,8 @@ if [[ -n "$NAS" ]]; then
   echo "== NAS: $NAS"
   nas_ok=0
   for intento in $(seq 1 {{ trazabilidad_respaldo_nas_intentos }}); do
-    if smbclient "$NAS" -A /etc/raiz-respaldo-nas.cred -m SMB3 -e \
+    # --client-protection=encrypt: SMB 3 cifrado (el -e de antes ya no existe en Samba 4.22, Debian 13)
+    if smbclient "$NAS" -A /etc/raiz-respaldo-nas.cred -m SMB3 --client-protection=encrypt \
          -c "put \"$archivo\" \"$(basename "$archivo")\"" > /dev/null; then
       nas_ok=1; echo "   copiado (intento $intento)"; break
     fi
