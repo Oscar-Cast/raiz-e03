@@ -9,7 +9,7 @@
   register: comun_idp_getent
   changed_when: false
 
-- name: sso.{{ dominio_publico }} en /etc/hosts del nodo de control
+- name: Nombre público del IdP en /etc/hosts del nodo de control
   ansible.builtin.lineinfile:
     path: /etc/hosts
     regexp: '^\S+\s+sso\.{{ dominio_publico | regex_escape }}$'
