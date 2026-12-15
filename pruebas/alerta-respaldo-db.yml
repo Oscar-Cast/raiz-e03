@@ -9,7 +9,7 @@
 #   5. copia al NAS vieja -> RespaldoNasViejo a las 26 h + 10 min, no antes (#117)
 #   6. falló la última copia al NAS -> RespaldoNasFallo a los 10 min, no antes
 #   7. copia al NAS reciente y buena -> nada
-#   8. nube apagada -> ninguna de las dos del NAS
+#   8. la copia fallaba y se apaga la nube (series obsoletas) -> RespaldoNasFallo antes, nada después
 # Uso: ansible-playbook pruebas/alerta-respaldo-db.yml (+ -e entorno=dev --vault-password-file .vault_pass)
 - name: "Prueba de unidad: alertas del respaldo de la base"
   hosts: monitoreo
@@ -119,7 +119,7 @@
             - interval: 1m
               input_series:
                 - series: 'raiz_respaldo_nas_ultimo_exito_segundos{instance="nube-db01",job="nodos"}'
-                  values: '0+60x60'
+                  values: '0x60'
                 - series: 'raiz_respaldo_nas_ok{instance="nube-db01",job="nodos"}'
                   values: '0x60'
               alert_rule_test:
@@ -133,8 +133,9 @@
                       exp_annotations:
                         resumen: 'Falló la última copia del respaldo de la base al NAS'
                         descripcion: >-
-                          nube-db01 no pudo copiar el respaldo a //ben-coa-nas01/respaldos-db (4 intentos en ~2 min).
+                          nube-db01 no pudo copiar el respaldo a //ben-coa-nas01/respaldos-db tras varios intentos.
                           El respaldo sigue en local y en Blob. ¿Está encendida ben-coa-nas01 y en Tailscale?
+                          Revisa `journalctl -u raiz-respaldo` en nube-db01.
                 - eval_time: 15m
                   alertname: RespaldoNasViejo
                   exp_alerts: []
@@ -152,12 +153,31 @@
                 - eval_time: 1600m
                   alertname: RespaldoNasFallo
                   exp_alerts: []
-            # 8) Nube apagada: sin métricas de la copia -> ninguna de las dos (lo avisa HostCaido)
+            # 8) La copia fallaba y la nube se apaga a los 30 min: las series quedan obsoletas. Antes
+            #    de apagar salta RespaldoNasFallo; después se resuelve y, aunque la última copia buena
+            #    pase de 26 h, RespaldoNasViejo no salta (lo avisa HostCaido)
             - interval: 1m
               input_series:
+                - series: 'raiz_respaldo_nas_ultimo_exito_segundos{instance="nube-db01",job="nodos"}'
+                  values: '0x30 stale'
+                - series: 'raiz_respaldo_nas_ok{instance="nube-db01",job="nodos"}'
+                  values: '0x30 stale'
                 - series: 'up{instance="nube-db01",job="nodos"}'
-                  values: '0x1800'
+                  values: '1x30 0x1769'
               alert_rule_test:
+                - eval_time: 15m
+                  alertname: RespaldoNasFallo
+                  exp_alerts:
+                    - exp_labels: {severidad: aviso, instance: nube-db01, job: nodos}
+                      exp_annotations:
+                        resumen: 'Falló la última copia del respaldo de la base al NAS'
+                        descripcion: >-
+                          nube-db01 no pudo copiar el respaldo a //ben-coa-nas01/respaldos-db tras varios intentos.
+                          El respaldo sigue en local y en Blob. ¿Está encendida ben-coa-nas01 y en Tailscale?
+                          Revisa `journalctl -u raiz-respaldo` en nube-db01.
+                - eval_time: 45m
+                  alertname: RespaldoNasFallo
+                  exp_alerts: []
                 - eval_time: 1790m
                   alertname: RespaldoNasViejo
                   exp_alerts: []

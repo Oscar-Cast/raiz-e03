@@ -19,6 +19,13 @@ route:
     - receiver: nulo
       matchers: ['alertname="Watchdog"']
 
+inhibit_rules:
+  # Una sola causa, un solo correo (#118): si la copia al NAS lleva > 26 h sin salir, RespaldoNasViejo
+  # ya lo dice; RespaldoNasFallo de la misma VM no se manda mientras tanto
+  - source_matchers: ['alertname="RespaldoNasViejo"']
+    target_matchers: ['alertname="RespaldoNasFallo"']
+    equal: [instance]
+
 receivers:
   - name: correo-ti
     email_configs:
