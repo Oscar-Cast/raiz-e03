@@ -198,11 +198,11 @@ alerta queda *firing* en `https://hq-xal-mon01`. El detalle de cada caso para el
 | HQ + BEN-COA + nube desde la nube vacía (H2) | — | `make crear ENTORNO=dev LIMITE='hq_xal:ben_coa:nube'` | — | **21 min 33 s** | 2026-12-11 |
 | ben-coa-srv01 | `HostCaido` | `reconstruir-vm.ps1` (#81) + `make probar` ×2 | 2 min | **6 min 46 s** | 2026-12-10 |
 | ben-coa-nas01 (incl. RAID) | `HostCaido` / `RaidDegradado` | `reconstruir-vm.ps1` + `make probar` ×2 | 2 min / 1 min | **6 min 53 s** | 2026-12-10 |
-| ben-coa-mail01 | `HostCaido` | `reconstruir-vm.ps1` + `make probar` ×2 | 2 min | **≈ 7–8 min** (estimado hasta el #93) | 2026-12-10 |
+| ben-coa-mail01 | `HostCaido` | `crear-vm.ps1` (borrar antes el nodo en Tailscale) + `make probar` ×2; después aplicar mon01 (certificado del correo) | 2 min | **7 min 18 s** (VM 4:37 + aplicar 2:41) | 2026-12-15 |
 | hq-xal-mon01 | La web del monitoreo no abre (no hay quien alerte) | `crear-vm.ps1 -Nombre hq-xal-mon01` + `make probar` ×2 | — | VM ≈ 9 min + aplicar (etapa 3 del #31) | 2026-12-09 |
 | hq-xal-ldap01, hq-xal-idp01 (VM) | `HostCaido` | `crear-vm.ps1` + `make probar` ×2 + aplicar quien copia su CA; contraseñas de personas (5b) a mano | 2 min | Por medir (≈ 15–20 min) | — |
-| hq-xal-hv01 / LXC hq-xal-srv01 | `HostCaido` / `DnsCaido` | `make probar LIMITE=hq-xal-hv01` | 2 min | Por medir (Abdel) | — |
-| ben-cor-dc01, ben-cor-mail01 | `HostCaido` | `crear-vm.ps1` desde el clon (#96) + `make probar` ×2 | 2 min | Por medir (Fátima, video final) | — |
+| hq-xal-hv01 / LXC hq-xal-srv01 | `DnsCaido` | `make probar LIMITE=hq-xal-hv01` ×2 + verificar | 2 min 36 s | **2 min 17 s** (≈ 4 min 53 s con la detección); hv01 completa sin medir | 2026-12-15 |
+| ben-cor-dc01, ben-cor-mail01 | `HostCaido` | `lanzar-remoto.ps1` → `crear-vm.ps1` desde el clon (#96) + `make probar` ×2 | 2 min | VM **2 min 50 s** (prueba `ben-hua-dc99` por SSH); con el rol, sin medir | 2026-12-15 |
 
 ## Respaldo y restauración de la base de trazabilidad (#74, ADR 0015)
 
