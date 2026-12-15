@@ -74,6 +74,8 @@ elegido (ADR 0005). En el proyecto hay de los dos tipos: Keycloak (idp01) y Graf
 - **Laboratorio**: el DNAT apunta a la IP DHCP actual del contenedor. El NAT de VMware la conserva
   por MAC, pero si cambiara, el sondeo daría `DnsCaido` hasta la siguiente corrida del rol, que
   la corrige. hv01 queda con `net.ipv4.ip_forward=1` (necesario para el DNAT).
-- **Pendiente** (no bloquea el #75): que las VMs usen este DNS como resolvedor (`comun`, del
-  orquestador) y reenviar `ad.litoralcafe.mx` al controlador de dominio cuando se trabaje en
-  `lan`/`final`.
+- Las VMs de los sitios lo usan como resolvedor en `lan`/`final` (rol `comun`, #95). En esos
+  entornos, `ad.litoralcafe.mx` se reenvía al controlador de dominio (ben-cor-dc01, `forward-zone`
+  con `domain-insecure`, #104), así el dominio de AD sigue resolviendo; en `dev` dc01 no está en la
+  red de la ficha y no se reenvía. ben-coa-mail01 tiene su propio unbound y reenvía
+  `int.litoralcafe.mx` a este DNS (#112).

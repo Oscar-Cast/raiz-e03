@@ -47,4 +47,12 @@ hv_dns_clientes:
 # En el laboratorio el contenedor está detrás del NAT de VMware y nadie lo alcanza: el hipervisor
 # reenvía su propio 53 (Tailscale en dev, IP de la ficha en lan) al contenedor con nftables.
 hv_dns_publicar: "{{ entorno not in hv_red_ficha_entornos }}"
+# Zonas que se reenvían a su propio servidor (#104): el dominio de AD a su controlador, para que las
+# VMs que usan este DNS (rol comun, #95) encuentren el dominio. Solo en los entornos en que dc01
+# está en la red de la ficha; en dev no se alcanza y no hace falta. Las zonas de AD no están
+# firmadas: van como domain-insecure por si se activa la validación DNSSEC (hv_dns_dnssec).
+hv_dns_reenvios_entornos: [lan, final]
+hv_dns_reenvios_zonas:
+  - zona: "{{ dominio_ad }}"
+    servidores: "{{ groups['ad'] | map('extract', hostvars, 'ip_ficha') | list }}"
 hv_dns_archivos: /etc/raiz      # copia en el hipervisor de lo que se empuja al contenedor

@@ -21,6 +21,8 @@
     esperados: >-
       {{ hosts_ficha | map(attribute='inventory_hostname')
          | zip(hosts_ficha | map(attribute='ip_ficha')) | list + [contenedor] }}
+    # Zonas reenviadas a su servidor (#104): deben coincidir con hv_dns_reenvios_* del rol proxmox
+    reenviadas: "{{ [dominio_ad] if entorno in ['lan', 'final'] else [] }}"
   tasks:
     - name: Verificar DNS interno
       block:
@@ -50,6 +52,9 @@
             echo "mal=${mal:-ninguno}"
             echo "inexistente=$(pct exec {{ vmid }} -- dig +tries=2 +time=5 @127.0.0.1 no-existe.{{ zona }} | grep -o 'status: [A-Z]*' | cut -d' ' -f2)"
             echo "internet=$(consulta deb.debian.org A | tail -1 | grep -E -c '^[0-9.]+$')"
+            {% for z in reenviadas %}
+            echo "reenvio-{{ z }}=$(pct exec {{ vmid }} -- dig +tries=2 +time=5 @127.0.0.1 {{ z }} SOA | grep -o 'status: [A-Z]*' | cut -d' ' -f2)"
+            {% endfor %}
           args:
             executable: /bin/bash
           register: dns
@@ -62,8 +67,11 @@
               - "'mal=ninguno' in dns.stdout_lines"
               - "'inexistente=NXDOMAIN' in dns.stdout_lines"
               - "'internet=1' in dns.stdout_lines"
+              - reenviadas | map('regex_replace', '^(.*)$', 'reenvio-\\1=NOERROR') | difference(dns.stdout_lines) | length == 0
             fail_msg: "{{ dns.stdout_lines }}"
-            success_msg: "OK: {{ esperados | length }} hosts con A y PTR correctos en {{ zona }}; resuelve internet"
+            success_msg: >-
+              OK: {{ esperados | length }} hosts con A y PTR correctos en {{ zona }}; resuelve internet{{
+              '; reenvía ' ~ (reenviadas | join(', ')) if reenviadas else '' }}
       rescue:
         - name: Anotar la falla
           ansible.builtin.set_fact:

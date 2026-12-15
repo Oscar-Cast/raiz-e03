@@ -35,6 +35,21 @@ server:
     local-data: "{{ nombre }}.{{ zona }}. {{ hv_dns_ttl }} IN A {{ ip }}"
     local-data-ptr: "{{ ip }} {{ hv_dns_ttl }} {{ nombre }}.{{ zona }}."
 {% endfor %}
+{% set reenvios = hv_dns_reenvios_zonas if entorno in hv_dns_reenvios_entornos else [] %}
+{% for z in reenvios %}
+
+    # {{ z.zona }} lo resuelve su propio servidor (#104): sin firmar, no se valida
+    domain-insecure: "{{ z.zona }}."
+{% endfor %}
+{% for z in reenvios %}
+
+# {{ z.zona }} (Active Directory) se pregunta a su controlador
+forward-zone:
+    name: "{{ z.zona }}."
+{% for s in z.servidores %}
+    forward-addr: {{ s }}
+{% endfor %}
+{% endfor %}
 
 # Nombres de internet: se reenvían (la red del laboratorio no deja llegar a los servidores raíz)
 forward-zone:
