@@ -30,6 +30,7 @@ correo_puertos:
 correo_redes_permitidas: [10.10.0.0/16, 100.64.0.0/10]
 
 # Rangos de seguridad de hMailServer: nadie hace relay sin autenticarse, y autenticarse exige TLS
+# Un rango con `desde` vacío no se crea y no da error (así se omite el de Tailscale en lan/final).
 correo_rangos:
   - nombre: My computer
     desde: 127.0.0.1

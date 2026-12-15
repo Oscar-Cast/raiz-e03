@@ -3,6 +3,9 @@
 Este repositorio es el Proyecto Integrador "RAÍZ como Código" de Administración Avanzada de
 Servicios (UV · FEI · LICIC). La fuente única de verdad es la **Ficha Maestra del Caso v2.0**
 (`docs/FichaMaestra.pdf`). Si algo de este archivo la contradice, gana la ficha.
+El enunciado del proyecto está en `docs/ProyectoIntegradorFinal.pdf`: alcance obligatorio
+(sección 3), condiciones de aprobación, entregables (7), defensa con simulacro de 15 min (8) y rúbrica
+(9). La ficha gana sobre el enunciado salvo que este declare una excepción explícita (ficha 1.1).
 
 ## Quién eres en esta sesión
 

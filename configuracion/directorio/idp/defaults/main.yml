@@ -65,9 +65,9 @@ idp_clientes:
 
 # Origen de laboratorio por cliente: se le agregan el callback, el destino tras cerrar sesión y el
 # origen web. El portal y la tienda los sirve la misma app en nube-app01 (por HTTP: solo se publica
-# por Tailscale, ADR 0002). monitoreo: nombre corto, que se usa en dev (MagicDNS)
-# y en lan (hosts del navegador; #54). Los clientes aceptan estos orígenes en todos los entornos; en final no
-# se usan. webmail: no hay correo web todavía.
+# por Tailscale, ADR 0002). monitoreo: nombre corto, que se usa en dev (MagicDNS) y en lan (hosts del
+# navegador; #54). Los clientes aceptan estos orígenes en todos los entornos; en final no se usan.
+# webmail: no hay correo web todavía.
 idp_origenes_laboratorio:
   portal-trazabilidad: http://nube-app01
   tienda: http://nube-app01
