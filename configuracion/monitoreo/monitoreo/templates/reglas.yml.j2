@@ -96,7 +96,7 @@ groups:
       # U7: el portal (u otro servicio web) no responde o su endpoint de salud reporta una falla
       - alert: ServicioWebCaido
         expr: probe_success{job=~"salud_.*"} == 0
-        for: {{ mon_caido_tras }}
+        for: {{ mon_web_caido_tras }}
         labels:
           severidad: critica
         annotations:

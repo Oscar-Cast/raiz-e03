@@ -23,7 +23,8 @@ demás. Sin secretos.
      url: "http://{{ hostvars['nube-app01'].ansible_host }}/salud"
      cuerpo: '"base_de_datos": ?"ok"'     # expresión regular que debe aparecer
    ```
-3. Si deja de responder 2xx o el cuerpo no coincide durante 2 minutos → alerta `ServicioWebCaido`.
+3. Si deja de responder 2xx o el cuerpo no coincide durante 1 min 30 s → alerta `ServicioWebCaido`
+   (en el peor caso avisa a los ~2 min 30 s de la caída, por los sondeos cada 30 s).
    Con HTTPS, el certificado se valida siempre: si es autofirmado, el elemento lleva `ca` (ruta en
    mon01 de la CA) y, si la URL usa una dirección que no está en su SAN, `nombre_tls`. A menos de 14
    días de vencer → alerta `CertificadoPorVencer`.

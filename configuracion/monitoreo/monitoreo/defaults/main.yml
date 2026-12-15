@@ -61,6 +61,9 @@ mon_servicios_dns:
 
 # Umbrales de alertas
 mon_caido_tras: 2m           # tiempo sin responder antes de alertar
+# ServicioWebCaido (#107): sondeo y evaluación cada 30 s suman hasta ~1 min antes del `for:`; con 1m30s
+# el peor caso queda en ~2m30s, el límite del simulacro de la defensa. HostCaido y DnsCaido siguen en 2m.
+mon_web_caido_tras: 1m30s
 mon_disco_libre_min: 0.15     # alerta si queda menos del 15 % libre
 mon_cert_aviso_dias: 14       # Let's Encrypt renueva a los 30 días del vencimiento: 14 = falló la renovación
 
