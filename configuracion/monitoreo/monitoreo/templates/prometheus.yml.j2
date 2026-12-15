@@ -67,7 +67,7 @@ scrape_configs:
         replacement: "{{ mon_escucha_blackbox }}"
 
   # Endpoints de salud de los servicios web (mon_servicios_web)
-{% for s in mon_servicios_web %}
+{% for s in mon_servicios_web if s.activo | default(true) | bool %}
   - job_name: salud_{{ s.nombre | replace('-', '_') }}
     metrics_path: /probe
     params:

@@ -1,0 +1,3 @@
+# Scripts que corren en Windows (laptop de Fátima). base-postinstall.cmd lo ejecuta cmd.exe
+# dentro de la VM: necesita CRLF aunque el resto del repo vaya con LF.
+*.cmd text eol=crlf

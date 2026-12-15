@@ -8,5 +8,12 @@ Type=oneshot
 {% if item.nivel == nas_respaldo_retencion[0].nivel %}
 {# Solo el nivel más frecuente copia datos nuevos; los demás únicamente rotan versiones. #}
 ExecStart=/usr/bin/rsnapshot sync
+{% else %}
+{% set niveles = nas_respaldo_retencion | map(attribute='nivel') | list %}
+{% set previo = nas_respaldo_retencion[niveles.index(item.nivel) - 1] %}
+{# rsnapshot se niega a rotar este nivel (y sale con error) mientras no exista la última versión del
+   nivel anterior: en un NAS recién creado, la primera semana para el semanal. Hasta entonces el
+   servicio se omite en lugar de quedar como fallido. #}
+ExecCondition=/usr/bin/test -d {{ nas_raid_montaje }}/respaldos/{{ previo.nivel }}.{{ previo.cantidad - 1 }}
 {% endif %}
 ExecStart=/usr/bin/rsnapshot {{ item.nivel }}

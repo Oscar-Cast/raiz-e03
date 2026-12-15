@@ -48,3 +48,6 @@
     - inventory_hostname not in groups['hipervisor'] | default([])
     - inventory_hostname not in groups['correo_linux'] | default([])
     - ansible_facts.tailscale0 is not defined
+
+- name: Tailscale espera la red al arrancar y se recupera solo (#120)
+  ansible.builtin.import_tasks: tailscale.yml

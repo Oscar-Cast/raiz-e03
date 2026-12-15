@@ -1,0 +1,5 @@
+---
+# nube-db01 (U7, #74, ADR 0015)
+# Copia del respaldo diario de la base al NAS de Coatepec (recurso del contrato #101, PR #113).
+# Por el nombre de Tailscale en todos los entornos: la VNet de Azure no tiene ruta a 10.10.0.0/16.
+trazabilidad_respaldo_nas_recurso: "//{{ groups['nas'][0] }}/respaldos-db"

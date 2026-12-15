@@ -1,0 +1,14 @@
+[Unit]
+Description=RAIZ: preparar la VM con los datos que pasa crear-vm.ps1 (una sola vez)
+Wants=network-online.target
+After=network-online.target open-vm-tools.service
+ConditionPathExists=!/var/lib/raiz/preparada
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=infinity
+ExecStart=/usr/local/sbin/raiz-primer-arranque
+
+[Install]
+WantedBy=multi-user.target

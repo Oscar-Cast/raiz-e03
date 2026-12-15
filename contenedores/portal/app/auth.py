@@ -14,7 +14,10 @@ portal se borra. Así una baja pierde el acceso en minutos, no al caducar la coo
 Configuración (variables de entorno, las escribe el rol `portal`):
 - OIDC_EMISOR                       https://sso.litoralcafe.mx/realms/litoralcafe
 - OIDC_CA                           certificado del IdP (autofirmado) para validar TLS
-- OIDC_<APP>_ID / _SECRETO / _REDIRECT / _SALIDA   por aplicación (TRAZABILIDAD, TIENDA)
+- OIDC_<APP>_ID / _SECRETO / _REDIRECT / _SALIDA   por aplicación (TRAZABILIDAD, TIENDA).
+  _REDIRECT y _SALIDA aceptan varias URL separadas por comas, una por cada entrada al portal (p. ej.
+  la URL pública por HTTPS y http://nube-app01 por Tailscale, #73). Se usa la del mismo origen
+  (esquema y host) por el que llegó la petición; si ninguna coincide, la primera.
 - SESION_SECRETO, SESION_SEGURA     firma de la cookie y si exige HTTPS
 
 Sin OIDC_EMISOR el portal funciona igual que antes, solo sin inicio de sesión.
@@ -25,7 +28,7 @@ import ssl
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 from authlib.integrations.starlette_client import OAuth, OAuthError
@@ -64,14 +67,32 @@ class App:
     nombre: str          # trazabilidad | tienda
     client_id: str
     secreto: str
-    redirect: str        # callback exacto registrado en el IdP
-    salida: str          # a dónde regresa tras cerrar sesión
+    redirects: tuple[str, ...]   # callbacks exactos registrados en el IdP, uno por entrada
+    salidas: tuple[str, ...]     # a dónde regresa tras cerrar sesión, una por entrada
+
+
+def _lista(valor: str) -> tuple[str, ...]:
+    return tuple(u.strip() for u in valor.split(",") if u.strip())
 
 
 def _app(nombre: str) -> App:
     pre = f"OIDC_{nombre.upper()}_"
     return App(nombre, os.environ[pre + "ID"], os.environ[pre + "SECRETO"],
-               os.environ[pre + "REDIRECT"], os.environ[pre + "SALIDA"])
+               _lista(os.environ[pre + "REDIRECT"]), _lista(os.environ[pre + "SALIDA"]))
+
+
+def _del_origen(urls: tuple[str, ...], request: Request) -> str:
+    """La URL de la lista con el mismo esquema y host que la petición; si ninguna, la primera.
+
+    Solo se elige entre las URL configuradas (las mismas que acepta el IdP): un Host falso no puede
+    mandar el código de autorización a otro sitio. El esquema llega bien detrás de Caddy porque
+    uvicorn confía en su X-Forwarded-Proto (Dockerfile)."""
+    origen = (request.url.scheme, request.url.netloc.lower())
+    for u in urls:
+        p = urlsplit(u)
+        if (p.scheme, p.netloc.lower()) == origen:
+            return u
+    return urls[0]
 
 
 oauth = OAuth()
@@ -245,7 +266,7 @@ async def entrar(request: Request, app: str = "trazabilidad", siguiente: str = "
     if app not in APPS:
         raise HTTPException(status_code=400, detail="Aplicación desconocida")
     request.session[f"siguiente_{app}"] = destino_seguro(siguiente, f"/{app}")
-    return await oauth.create_client(app).authorize_redirect(request, APPS[app].redirect)
+    return await oauth.create_client(app).authorize_redirect(request, _del_origen(APPS[app].redirects, request))
 
 
 def _app_del_state(request: Request) -> str | None:
@@ -290,5 +311,5 @@ async def salir(request: Request):
     fin = (await oauth.create_client(a.nombre).load_server_metadata()).get("end_session_endpoint")
     if not fin:
         return RedirectResponse("/", status_code=303)
-    params = {"client_id": a.client_id, "post_logout_redirect_uri": a.salida, "id_token_hint": fila["id_token"]}
+    params = {"client_id": a.client_id, "post_logout_redirect_uri": _del_origen(a.salidas, request), "id_token_hint": fila["id_token"]}
     return RedirectResponse(f"{fin}?{urlencode(params)}", status_code=303)

@@ -20,3 +20,4 @@ Dueño: orquestador. Ver las reglas en [`../registro-ficha.md`](../registro-fich
 | Cuenta de almacenamiento de respaldos | `raize03nuberesp` (StorageV2, LRS, privada, sin llaves compartidas), contenedor `trazabilidad` | Respaldo a almacenamiento de objetos (#74, ADR 0015); los nombres de cuenta no admiten guiones |
 | Identidad administrada de db01 | `raiz-e03-nube-db01-id` (Storage Blob Data Contributor solo en el contenedor `trazabilidad`) | Sube los respaldos sin llaves ni contraseñas (#74) |
 | Respaldo de la base | `/var/backups/trazabilidad` en nube-db01 (7 copias), timer `raiz-respaldo.timer` 01:30 diario, Blob 30 días | ADR 0015 |
+| Copia del respaldo al NAS | `//ben-coa-nas01/respaldos-db` (nombre de Tailscale) en `inventario/host_vars/nube-db01.yml`; 4 intentos cada 30 s, no fatal; métricas `raiz_respaldo_nas_ultimo_exito_segundos` y `raiz_respaldo_nas_ok` | Segunda copia fuera de la nube (#101, #113, ADR 0015) |

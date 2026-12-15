@@ -1,4 +1,15 @@
 ---
+# Dovecot crea sus sockets auth y dovecot-lmtp en la cola de Postfix. En una VM vacía esa carpeta
+# no existe hasta que Postfix arranca por primera vez, y Dovecot se reinicia antes (#93). Se crea
+# aquí con los mismos dueños y permisos que le pone Postfix, para que no cambie en la 2.ª corrida.
+- name: Carpeta private de Postfix (sockets de Dovecot)
+  ansible.builtin.file:
+    path: /var/spool/postfix/private
+    state: directory
+    owner: postfix
+    group: root
+    mode: "0700"
+
 - name: Contraseña de la cuenta LDAP de Dovecot (aparte, solo root, que es quien la lee)
   ansible.builtin.copy:
     dest: /etc/dovecot/ldap-secreto.conf

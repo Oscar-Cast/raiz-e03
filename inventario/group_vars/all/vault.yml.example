@@ -10,6 +10,7 @@ vault_idp_admin_password: <SECRETO>
 vault_idp_ansible_client_secret: <SECRETO>      # cliente de servicio raiz-ansible del realm master (API de Keycloak, #42)
 vault_ldap_bind_idp_password: <SECRETO>          # cuenta de servicio cn=idp,ou=servicios (federación del IdP)
 vault_ldap_bind_correo_password: <SECRETO>       # cuenta de servicio cn=correo,ou=servicios (correo Linux, #47)
+vault_ldap_usuario_prueba_password: <SECRETO>     # cuenta de prueba del SSO uid=uprueba (#77); la pone el rol ldap
 vault_oidc_portal_trazabilidad_secret: <SECRETO> # secreto del cliente OIDC portal-trazabilidad
 vault_oidc_tienda_secret: <SECRETO>              # secreto del cliente OIDC tienda
 vault_oidc_monitoreo_secret: <SECRETO>           # secreto del cliente OIDC monitoreo
@@ -22,3 +23,4 @@ vault_correo_monitoreo_password: <SECRETO>    # cuenta de envío monitoreo@ (ale
 vault_db_password: <SECRETO>
 vault_tailscale_authkey: <SECRETO>              # tskey-auth-... reutilizable, tag:raiz; caduca ≤ 90 días (make crear, #72)
 vault_nas_prueba_password: <SECRETO>         # cuenta de Samba nas-prueba del NAS (U4, pruebas/nas-montaje.yml)
+vault_nas_respaldo_db_password: <SECRETO>    # cuenta de Samba svc-respaldo-db del NAS (respaldo de la base, #101)

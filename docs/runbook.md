@@ -21,7 +21,7 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
 | Laptop | Hipervisor | VMs | Cómo se crean |
 |---|---|---|---|
 | orquestador | VirtualBox | hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 (hq-xal-ctl01 aparte, #72) | `crear-vm.ps1 -Nombre <host>`: crea **y prepara** sin entrar a la VM (#69) |
-| abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | A mano en VMware |
+| abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | `aprovisionamiento/vmware/crear-vm.ps1` |
 | fatima | VirtualBox | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) | A mano |
 
 Las tres laptops siguen la **misma interfaz** (decisión en #80): `aprovisionamiento/<carpeta>/crear-vm.ps1
@@ -46,21 +46,30 @@ VM preparada, y una línea por VM en `tiempos.csv` (`fecha,nombre,perfil,crear_s
   - Tiempos en `%USERPROFILE%\VirtualBox VMs\tiempos.csv` (sirven para el RTO).
   - Por dentro usa `crear-vm-debian.ps1` (instalación desatendida con la plantilla preseed; adaptador
     1 NAT con SSH en `127.0.0.1:<PuertoSsh>`, adaptador 2 Puente). **No se usa para las VMs de Abdel.**
-- **VMs de Abdel (VMware):** se crean a mano con los mismos dos adaptadores (1 NAT, 2 puente).
-  ben-coa-nas01 lleva además un controlador SCSI con 4 discos extra (3 del RAID 5 y 1 de repuesto).
-  El rol `nas_raid` los busca por `/dev/disk/by-path` del controlador SCSI de VMware
-  (`pci-0000:00:10.0`, en `inventario/host_vars/ben-coa-nas01.yml`). **Si el NAS se recrea en
-  VirtualBox**, primero hay que cambiar `nas_raid_discos` y `nas_raid_repuestos` en ese archivo
-  (en VirtualBox las rutas son `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
+- **VMs de Abdel (VMware):** `aprovisionamiento/vmware/crear-vm.ps1` crea el `.vmx` y los discos,
+  instala Debian 13 o Proxmox VE sin intervención y ejecuta dentro `preparar-vm-debian.sh` (paso 2)
+  con la llave de Tailscale que recibe. Mide cada fase en `tiempos.csv`. Las ISOs desatendidas se
+  construyen una vez con `construir-isos.sh`. Detalles en
+  [aprovisionamiento/vmware/README.md](../aprovisionamiento/vmware/README.md).
+  ```
+  $env:TS_AUTHKEY = '<SECRETO>'
+  .\aprovisionamiento\vmware\crear-vm.ps1 -Nombre ben-coa-nas01   # llaves de GitHub e IP de la ficha: maquinas.psd1 e inventario
+  ```
+  ben-coa-nas01 lleva un controlador SCSI con 4 discos extra (3 del RAID 5 y 1 de repuesto) en la
+  ranura PCI 16. El rol `nas_raid` los busca por `/dev/disk/by-path` (`pci-0000:00:10.0`, en
+  `inventario/host_vars/ben-coa-nas01.yml`). **Si el NAS se recrea en VirtualBox**, primero hay que
+  cambiar `nas_raid_discos` y `nas_raid_repuestos` en ese archivo (en VirtualBox las rutas son
+  `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
   `configuracion/virtualizacion/proxmox/README.md` también da por hecho VMware para hv01 (`vmbr0` por
   NAT y sin virtualización anidada por Hyper-V/WSL2).
-- **Windows Server 2025** y **Proxmox (hv01):** se instalan a mano con los mismos dos adaptadores.
+- **Windows Server 2025:** se instala a mano con los mismos dos adaptadores.
 - No cambies la red desde la interfaz del hipervisor después de crear la VM: el adaptador 1 es NAT
   y el 2 es Puente.
 
 ### 2. Preparar cada VM (dentro de la VM, como root / Administrador)
 
-- Debian en VirtualBox: ya lo hizo `crear-vm.ps1` (paso 1). Para las demás Debian:
+- Debian en VirtualBox y las VMs de VMware: ya lo hizo su `crear-vm.ps1` (paso 1). Para las
+  demás Debian:
   `scripts/preparar-vm-debian.sh <host> <usuarios-github...>`
   - **Siempre** `IP_FICHA=<ip de la ficha>`, también en `dev`: los roles la usan en todos los
     entornos (el rol `ldap` verifica binds en `ldap://<ip_ficha>`). Sin ella, `make aplicar` falla (#69).
@@ -182,6 +191,28 @@ Además, revisa a mano:
 - El portal en `http://nube-app01` (`/salud` 200, consulta pública de un lote).
 - `pruebas/monitoreo-alerta.yml`: al apagar una VM se dispara `HostCaido` y llega el correo a `ti@`.
 
+## RTO por componente (#87)
+
+Medido de punta a punta: desde que se destruye hasta que `make verificar-servicios` pasa, con
+`make probar LIMITE=<host>` ×2 (la 2.ª con `changed=0`). La detección es el tiempo hasta que la
+alerta queda *firing* en `https://hq-xal-mon01`. El detalle de cada caso para el simulacro está en
+[`defensa.md`](defensa.md), sección 2.
+
+| Componente | Cómo se detecta | Cómo se reconstruye | Detección | RTO medido | Fecha |
+|---|---|---|---|---|---|
+| Contenedor de Keycloak (idp01) | Sin sonda aún (contrato #107); falla el login | Vuelve solo (systemd + podman); confirmar con `make probar LIMITE=hq-xal-idp01` ×2 | — | **1 min 48 s** solo · **7 min 24 s** con verificación | 2026-12-11 |
+| Despliegue del portal (nube-app01) | `ServicioWebCaido` | `make probar LIMITE=nube-app01` ×2 | 2 min 38 s | **6 min 8 s** en 200 · **11 min 3 s** con verificación | 2026-12-11 |
+| Base de trazabilidad (nube-db01) | `ServicioWebCaido` (`base_de_datos: error`) | Restauración de esta página (`pg_restore` del respaldo) | 2–3 min | **≈ 3 s** la restauración (`make respaldo-probar`) | 2026-12-11 |
+| Nube completa | `HostCaido` ×2 + `ServicioWebCaido` | `make crear ENTORNO=dev LIMITE=nube` | 2 min | **≈ 12–15 min** (de las fases del H2) | 2026-12-11 |
+| HQ + BEN-COA + nube desde la nube vacía (H2) | — | `make crear ENTORNO=dev LIMITE='hq_xal:ben_coa:nube'` | — | **21 min 33 s** | 2026-12-11 |
+| ben-coa-srv01 | `HostCaido` | `reconstruir-vm.ps1` (#81) + `make probar` ×2 | 2 min | **6 min 46 s** | 2026-12-10 |
+| ben-coa-nas01 (incl. RAID) | `HostCaido` / `RaidDegradado` | `reconstruir-vm.ps1` + `make probar` ×2 | 2 min / 1 min | **6 min 53 s** | 2026-12-10 |
+| ben-coa-mail01 | `HostCaido` | `crear-vm.ps1` (borrar antes el nodo en Tailscale) + `make probar` ×2; después aplicar mon01 (certificado del correo) | 2 min | **7 min 18 s** (VM 4:37 + aplicar 2:41) | 2026-12-15 |
+| hq-xal-mon01 | La web del monitoreo no abre (no hay quien alerte) | `crear-vm.ps1 -Nombre hq-xal-mon01` + `make probar` ×2 | — | VM ≈ 9 min + aplicar (etapa 3 del #31) | 2026-12-09 |
+| hq-xal-ldap01, hq-xal-idp01 (VM) | `HostCaido` | `crear-vm.ps1` + `make probar` ×2 + aplicar quien copia su CA; contraseñas de personas (5b) a mano | 2 min | Por medir (≈ 15–20 min) | — |
+| hq-xal-hv01 / LXC hq-xal-srv01 | `DnsCaido` | `make probar LIMITE=hq-xal-hv01` ×2 + verificar | 2 min 36 s | **2 min 17 s** (≈ 4 min 53 s con la detección); hv01 completa sin medir | 2026-12-15 |
+| ben-cor-dc01, ben-cor-mail01 | `HostCaido` | `lanzar-remoto.ps1` → `crear-vm.ps1` desde el clon (#96) + `make probar` ×2 | 2 min | VM **2 min 50 s** (prueba `ben-hua-dc99` por SSH); con el rol, sin medir | 2026-12-15 |
+
 ## Respaldo y restauración de la base de trazabilidad (#74, ADR 0015)
 
 En nube-db01, a diario (01:30, o al encender si la nube estaba apagada): `pg_dump` → local, Blob y
@@ -213,7 +244,11 @@ Tiempo medido (RTO de la base): ver la tabla del #87.
   Se pierden los datos de PostgreSQL: al arrancar con la base vacía, el portal vuelve a cargar los
   lotes de demostración (`contenedores/portal/app/main.py`).
 - VMs locales: apagar y eliminar desde su hipervisor, y quitar las máquinas en la consola de
-  Tailscale.
+  Tailscale. VMs de Abdel (VMware): `aprovisionamiento\vmware\destruir-vm.ps1 -Nombre <host>`.
+- **Reconstruir un solo host** (simulacro; contrato #83): VMs de Abdel con
+  `aprovisionamiento\vmware\reconstruir-vm.ps1 -Nombre <host> -UsuariosGitHub <...>` (llave en
+  `$env:TS_AUTHKEY`). Borra y recrea la VM, la deja en la tailnet y anota el RTO en
+  `reconstrucciones.csv`. Después, desde ctl01: paso 3 (huellas) y `make probar LIMITE=<host>`.
 - **Antes de borrar idp01:** los respaldos de Keycloak están en la misma VM
   (`/var/backups/keycloak`). Para conservar los OTP, copia el último fuera de la VM, a un lugar
   privado porque contiene secretos. Si no, las cuentas de `ti` vuelven a configurar su OTP.

@@ -106,3 +106,56 @@ Cada quien comenta en el grupo "VMs listas". El orquestador, desde `hq-xal-ctl01
 make ping
 ```
 Si todo responde, sigue la Fase 4 de docs/ARRANQUE.md (issues → ramas → PRs).
+
+---
+
+## Prompts para automatizar las VMs sin interacción (U6 · U8, diciembre 2026)
+
+La rúbrica pide que las VMs se creen desde código sin intervención manual. Las de Abdel (VMware)
+ya lo hacen. Cada quien pega el suyo en Claude Code, en su laptop, dentro del repo actualizado
+(`git pull origin main`).
+
+### Orquestador (VirtualBox: ctl01, mon01, ldap01, idp01)
+
+```
+Soy el ORQUESTADOR del Proyecto RAÍZ. Lee CLAUDE.md, CLAUDE.local.md y docs/vms-sin-interaccion.md
+completo, y como referencia aprovisionamiento/vmware/ (README, crear-vm.ps1 y guest/) y el ADR 0011.
+
+Objetivo: que aprovisionamiento/virtualbox/crear-vm-debian.ps1 deje cada VM preparada sin entrar a
+ella (sección 4, "Orquestador"), cumpliendo TODOS los puntos de la sección 2 de la guía.
+
+Fase A (detente a reportar):
+1. Dime mi versión de VirtualBox y comprueba con --help la sintaxis de `VBoxManage guestproperty`
+   (set con --flags, get, wait) y de `VBoxManage unattended install` (--install-additions,
+   --post-install-command).
+2. Propón el diseño: cómo pasa la llave a la VM (guest properties o post-install-command), qué
+   archivos cambias y qué agregas. No escribas código todavía.
+
+Fase B (cuando lo apruebe): implementa en una rama nueva, pruébalo en modo prueba con un nombre fuera
+del inventario (p. ej. ben-hua-srv99), mide los tiempos, borra la VM de prueba (pídeme confirmación)
+y actualiza runbook, ADR y registro. No toques mis VMs reales ni gastes llaves de Tailscale.
+```
+
+### Fátima (VirtualBox: ben-cor-dc01, ben-cor-mail01, Windows Server 2025)
+
+```
+Soy FÁTIMA, OPERADORA del Proyecto RAÍZ. Lee CLAUDE.md, CLAUDE.local.md y docs/vms-sin-interaccion.md
+completo, y como referencia aprovisionamiento/vmware/ (README, crear-vm.ps1 y guest/) y el ADR 0011.
+
+Objetivo: que mis dos VMs Windows Server 2025 se creen, instalen y preparen sin interacción
+(sección 4, "Fátima"), cumpliendo TODOS los puntos de la sección 2 de la guía.
+
+Fase A (detente a reportar):
+1. Dime mi versión de VirtualBox, RAM libre y dónde está mi ISO de Windows Server 2025.
+2. Corre `VBoxManage unattended detect --iso=<mi ISO>` y dime qué índices de imagen tiene.
+3. Revisa scripts/preparar-vm-windows.ps1 y dime qué partes son interactivas.
+4. Propón el diseño: unattended de VirtualBox o autounattend.xml propio, cómo llegan la contraseña de
+   ansible (vault_win_ansible_password) y la llave de Tailscale sin quedar en archivos, cómo sigue
+   después del reinicio por Rename-Computer. No escribas código todavía.
+
+Fase B (cuando lo apruebe): implementa en una rama nueva, en aprovisionamiento/windows/ (carpeta
+propia acordada en #80). No edites el resto de aprovisionamiento/ ni scripts/: si preparar-vm-windows.ps1
+necesita cambios, abre un issue de Contrato entre servicios o propónselo al orquestador. Prueba en modo prueba con un nombre fuera del
+inventario (p. ej. ben-hua-dc99), mide los tiempos, borra la VM de prueba (pídeme confirmación) y
+actualiza runbook, ADR y registro. No toques mis VMs reales ni gastes llaves de Tailscale.
+```
