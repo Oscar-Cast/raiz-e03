@@ -19,7 +19,7 @@ En `dev` (cada quien en su casa) se agrega `ENTORNO=dev` a todos los `make`.
 |---|---|---|
 | Todas las VMs responden | `make ping ENTORNO=dev` | 12 `SUCCESS` |
 | Monitoreo en verde | `https://hq-xal-mon01/targets` y `https://hq-xal-mon01/grafana/` (cuenta de `ti` + OTP) | Todo `up`; en *Alerts* solo `Watchdog`, que **siempre** está activa (es el latido que prueba que las alertas funcionan) |
-| Servicios bien | `make verificar-servicios ENTORNO=dev` | `OK: monitoreo, NAS, hipervisor, AD, LDAP, IdP, correo y portal funcionan` |
+| Servicios bien | `make verificar-servicios ENTORNO=dev` | `OK: monitoreo, NAS, hipervisor, DNS interno, AD, LDAP, IdP, SSO, correo y portal funcionan` |
 | Portal público | `https://raiz-e03-trazabilidad.northcentralus.cloudapp.azure.com/salud` | `{"estado":"ok","base_de_datos":"ok"}` y candado válido (Let's Encrypt) |
 | Cronómetro | Celular | Se inicia cuando el profesor dice "ya" |
 
