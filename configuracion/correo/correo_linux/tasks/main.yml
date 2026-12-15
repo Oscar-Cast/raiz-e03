@@ -6,6 +6,17 @@
   ansible.builtin.include_tasks: dns_lab.yml
   when: correo_linux_dns_lab
 
+# En final no hay unbound local y `comun` se salta este host: se usa su misma tarea, con su misma
+# condición de Tailscale (#95/#104)
+- name: DNS interno como resolvedor (sin unbound local)
+  ansible.builtin.include_role:
+    name: comun
+    tasks_from: dns
+  when:
+    - not correo_linux_dns_lab
+    - correo_linux_dns_interno | length > 0
+    - ansible_facts.tailscale0 is not defined
+
 - name: Certificados (TLS del servidor y CA del LDAP)
   ansible.builtin.include_tasks: certificados.yml
 
