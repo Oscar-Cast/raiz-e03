@@ -1,0 +1,5 @@
+# {{ ansible_managed }} (#123)
+# Fija la MTU de tailscale0 cada vez que arranca tailscaled (también tras un reinicio del vigía).
+# Nunca hace fallar a tailscaled: si la interfaz no aparece en 30 s, solo lo anota.
+[Service]
+ExecStartPost=/bin/sh -c 'i=0; while [ "$$i" -lt 30 ]; do ip link set dev tailscale0 mtu {{ comun_tailscale_mtu }} 2>/dev/null && exit 0; i=$$((i+1)); sleep 1; done; echo "tailscale0 no aparecio: MTU sin fijar"; exit 0'

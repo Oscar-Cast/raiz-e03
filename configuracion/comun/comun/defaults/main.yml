@@ -2,3 +2,6 @@
 # Tailscale (#120): cuánto espera tailscaled la ruta a internet al arrancar y cada cuánto revisa el vigía.
 comun_tailscale_espera_red_s: 90
 comun_tailscale_vigia_cada: 2min
+# MTU de tailscale0 (#123). 1280 por omisión de Tailscale; con 1200 dejaron de perderse los paquetes
+# grandes en las rutas directas desde ctl01 (SSH colgado en KEX) y deja margen en datos móviles.
+comun_tailscale_mtu: 1200
