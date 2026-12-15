@@ -176,3 +176,9 @@
     rm -f /etc/systemd/system/raiz-ruta-ficha.service; systemctl daemon-reload'
   when: not (hv_dns_ruta_ficha | bool) and hv_ruta_existe.rc == 0
   changed_when: true
+
+- name: "DNS: quitar la copia del servicio de ruta en el hipervisor ({{ ct.nombre }})"
+  ansible.builtin.file:
+    path: "{{ hv_dns_archivos }}/ct{{ ct.vmid }}/raiz-ruta-ficha.service"
+    state: absent
+  when: not (hv_dns_ruta_ficha | bool)

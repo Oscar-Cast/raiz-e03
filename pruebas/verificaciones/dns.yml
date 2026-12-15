@@ -4,7 +4,9 @@
 #   ansible-playbook pruebas/verificaciones/dns.yml -e entorno=dev --vault-password-file .vault_pass
 #
 # 1. Dentro del contenedor: cada host del inventario resuelve a su ip_ficha (A y PTR), un nombre
-#    inexistente de la zona da NXDOMAIN y resuelve nombres de internet.
+#    inexistente de la zona da NXDOMAIN y resuelve nombres de internet. En lan y final, además,
+#    reenvía ad.litoralcafe.mx a dc01 (SOA) y encuentra el controlador de dominio
+#    (_ldap._tcp.dc._msdcs SRV, #104).
 # 2. Desde mon01: Prometheus lo sondea por el mismo camino que los clientes (en el laboratorio, el
 #    53 de hv01) y el último sondeo salió bien.
 - name: "Verificación funcional: DNS interno (dentro del contenedor)"
@@ -56,6 +58,10 @@
             {% for z in reenviadas %}
             echo "reenvio-{{ z }}=$(pct exec {{ vmid }} -- dig +tries=2 +time=5 @127.0.0.1 {{ z }} SOA | grep -o 'status: [A-Z]*' | cut -d' ' -f2)"
             {% endfor %}
+            {% if dominio_ad in reenviadas %}
+            # Lo que pide #104: que los clientes encuentren el controlador de dominio, no solo la zona
+            echo "srv-dc=$(consulta _ldap._tcp.dc._msdcs.{{ dominio_ad }} SRV | grep -E -c '^[0-9]+ [0-9]+ 389 ')"
+            {% endif %}
           args:
             executable: /bin/bash
           register: dns
@@ -69,10 +75,12 @@
               - "'inexistente=NXDOMAIN' in dns.stdout_lines"
               - "'internet=1' in dns.stdout_lines"
               - reenviadas | map('regex_replace', '^(.*)$', 'reenvio-\\1=NOERROR') | difference(dns.stdout_lines) | length == 0
+              - dominio_ad not in reenviadas or (dns.stdout_lines | select('match', '^srv-dc=[1-9]') | list | length == 1)
             fail_msg: "{{ dns.stdout_lines }}"
             success_msg: >-
               OK: {{ esperados | length }} hosts con A y PTR correctos en {{ zona }}; resuelve internet{{
-              '; reenvía ' ~ (reenviadas | join(', ')) if reenviadas else '' }}
+              '; reenvía ' ~ (reenviadas | join(', ')) if reenviadas else '' }}{{
+              ' y encuentra el controlador de dominio (_ldap._tcp.dc._msdcs SRV)' if dominio_ad in reenviadas else '' }}
       rescue:
         - name: Anotar la falla
           ansible.builtin.set_fact:

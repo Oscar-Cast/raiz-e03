@@ -19,8 +19,9 @@ table ip raiz_dns {
 		# El contenedor responde a hv01 (su puerta de enlace es la del NAT de VMware, no hv01)
 		oifname "{{ hv_puente }}" ip daddr {{ hv_dns_destino }} meta l4proto { tcp, udp } th dport 53 ct status dnat masquerade
 {% if hv_dns_ruta_ficha | bool %}
-		# El contenedor llega a la red de la ficha por hv01 (#104): p. ej. reenvía ad. a dc01
-		oifname "{{ hv_if_ficha }}" ip saddr {{ hv_dns_destino }} ip daddr {{ hv_dns_red_ficha }} masquerade
+		# El contenedor llega a la red de la ficha por hv01 (#104): p. ej. reenvía ad. a dc01. Por la
+		# tarjeta de entrada y no por la IP del contenedor, que la da el DHCP y puede cambiar
+		iifname "{{ hv_puente }}" oifname "{{ hv_if_ficha }}" ip daddr {{ hv_dns_red_ficha }} masquerade
 {% endif %}
 	}
 }
