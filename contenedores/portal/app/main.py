@@ -160,6 +160,38 @@ app.add_middleware(
     same_site="lax",
     https_only=os.environ.get("SESION_SEGURA", "false") == "true",
 )
+
+
+class CookieSeguraPorHttps:
+    """Marca `Secure` la cookie de sesión en las respuestas que salen por HTTPS (#73).
+
+    El portal tiene dos entradas: la URL pública (HTTPS, Caddy) y http://nube-app01 (Tailscale). Con
+    SESION_SEGURA=true la cookie sería Secure siempre y la entrada por Tailscale no podría iniciar
+    sesión; así es Secure justo donde hay HTTPS. En `final` SESION_SEGURA ya la marca siempre."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("scheme") != "https":
+            return await self.app(scope, receive, send)
+
+        async def enviar(mensaje):
+            if mensaje["type"] == "http.response.start":
+                cabeceras = []
+                for nombre, valor in mensaje.get("headers", []):
+                    if (nombre.lower() == b"set-cookie" and valor.startswith(b"portal_sesion=")
+                            and b"; secure" not in valor.lower()):
+                        valor += b"; secure"
+                    cabeceras.append((nombre, valor))
+                mensaje = {**mensaje, "headers": cabeceras}
+            await send(mensaje)
+
+        await self.app(scope, receive, enviar)
+
+
+# Se agrega después de SessionMiddleware, así que la envuelve y ve su Set-Cookie
+app.add_middleware(CookieSeguraPorHttps)
 app.include_router(auth.router)
 auth.configurar(conectar)
 plantillas.env.globals["oidc_habilitado"] = auth.HABILITADO
