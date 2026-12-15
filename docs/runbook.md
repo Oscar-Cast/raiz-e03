@@ -78,7 +78,9 @@ VM preparada, y una línea por VM en `tiempos.csv` (`fecha,nombre,perfil,crear_s
     entra a la tailnet con `tag:raiz`. Si ya está en la tailnet, no pide la llave.
   - Usa `su -` (con guion): sin el guion, el PATH no trae `/usr/sbin`.
 - Windows: `.\preparar-vm-windows.ps1 -Nombre <host> -UsuariosGitHub <a>,<b> [-IpFicha <ip>]`.
-  Para `dev`, instala Tailscale y corre `tailscale up --authkey=<SECRETO> --hostname=<host> --advertise-tags=tag:raiz`.
+  Para `dev`, instala Tailscale y corre `tailscale up --unattended --authkey=<SECRETO> --hostname=<host> --advertise-tags=tag:raiz`.
+  **`--unattended` es obligatorio en Windows:** sin él, Tailscale corre ligado a la sesión del usuario y la VM
+  no vuelve a la tailnet al reiniciarse (error real en ben-cor-mail01). Los scripts de #96 ya lo usan.
 - **Llaves en el usuario `ansible`** (decisión del equipo): ctl01 solo lleva la del orquestador; las
   Windows llevan la del orquestador y la de Fátima; mon01, ldap01 e idp01 llevan las de los tres.
   Cada llave en `ansible` equivale a root.
@@ -153,9 +155,11 @@ make aplicar ENTORNO=<dev|final>    # 2.ª corrida: todas con changed=0 (idempot
 
 ### 5b. Contraseñas de las personas
 
-El rol `ldap` no pone contraseña a las personas. Con ldap01 recién creada nadie puede entrar a
-Prometheus ni al portal. En ldap01, como root, asígnala a cada cuenta que se vaya a usar en la
-demostración (al menos una de `ti`, p. ej. `rsolis`):
+El rol `ldap` no pone contraseña a las **personas reales** (las de la ficha y las del equipo en `ti`:
+`fpardinas`, `amendez`). Con ldap01 recién creada nadie puede entrar a Prometheus ni al portal. En
+ldap01, como root, asígnala a cada cuenta que se vaya a usar en la demostración (al menos una de
+`ti`, p. ej. `rsolis`). **No toques `uprueba`:** la cuenta de prueba recibe su contraseña por código
+(`vault_ldap_usuario_prueba_password`, #108), y es la que usa `make verificar-servicios`.
 ```
 ldappasswd -Q -Y EXTERNAL -H ldapi:/// -S "uid=rsolis,ou=xalapa,ou=personas,dc=litoralcafe,dc=mx"
 ```
@@ -165,7 +169,7 @@ canal privado. Las cuentas de `ti` configuran su OTP en el primer login (MFA obl
 ### 6. Verificaciones
 
 ```
-make verificar-servicios ENTORNO=<dev|final>   # debe terminar con "OK: monitoreo, NAS, hipervisor, AD, LDAP, IdP, correo y portal funcionan"
+make verificar-servicios ENTORNO=<dev|final>   # debe terminar con "OK: monitoreo, NAS, hipervisor, DNS interno, AD, LDAP, IdP, correo y portal funcionan"
 make carga SERVICIO=portal|nas|ad              # opcional: pruebas de carga (U2, docs/pruebas-carga/)
 ```
 Incluye LDAP (bind con StartTLS de `cn=idp` desde idp01), IdP (`.well-known` del realm y su
