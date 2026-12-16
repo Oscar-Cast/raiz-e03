@@ -32,10 +32,12 @@
       $Ansible.Changed = $false
       $ts = 'C:\Program Files\Tailscale\tailscale.exe'
       if (-not (Test-Path $ts)) { return }
-      if ((& $ts debug prefs | ConvertFrom-Json).CorpDNS) {
-        & $ts set --accept-dns=false
-        $Ansible.Changed = $true
-      }
+      # Se mira la regla en Windows, sin llamar a tailscale.exe: crear-vm une la VM como SYSTEM y, si
+      # ansible usa la CLI (aunque sea para consultar), Tailscale pasa a un perfil vacío y se desconecta
+      $regla = Get-DnsClientNrptRule | Where-Object { $_.Namespace -contains '.' -and $_.NameServers -contains '100.100.100.100' }
+      if (-not $regla) { return }
+      & $ts set --accept-dns=false
+      $Ansible.Changed = $true
 
 - name: Arranque de Tailscale
   ansible.builtin.include_tasks: tailscale.yml
