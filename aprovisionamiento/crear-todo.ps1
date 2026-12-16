@@ -149,14 +149,22 @@ if ($i -le [array]::IndexOf($fases, 'remotas')) {
     $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($codigo))
     $hay = @(Invoke-Nativo { & ssh -o BatchMode=yes $c.Ssh "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $b64" 2>$null } |
       ForEach-Object { "$_".Trim() } | Where-Object { $_ -in $c.Vms })
-    if ($hay) { throw "Ya existen en la laptop de ${l}: $($hay -join ', '). Destrúyelas antes (destruir-todo.ps1)." }
+    if ($hay) {
+      # Solo esas VMs: destruir-todo.ps1 borraría todo, también la nube (revisión de Fátima)
+      throw ("Ya existen en la laptop de ${l}: $($hay -join ', '). Si son restos de una corrida que falló, bórralas solo " +
+        "a ellas en esa laptop: .\aprovisionamiento\$($c.Destruir)\destruir-vm.ps1 -Nombre <vm> (y quítalas de la tailnet: " +
+        "scripts/tailscale-borrar.sh <vm> en ctl01). Luego retoma con -SoloRemotas -Solo $l.")
+    }
   }
 }
 if ($haceLocal -and $i -le [array]::IndexOf($fases, 'locales')) {
   $existentes = & $vbm list vms
   $revisar = if ($i -le [array]::IndexOf($fases, 'ctl01')) { $laptops.orquestador.Vms } else { $locales }
   foreach ($v in $revisar) {
-    if ($existentes -match "^`"$([regex]::Escape($v))`" ") { throw "Ya existe la VM $v en esta laptop: destrúyela antes (destruir-todo.ps1) o retoma con -Desde" }
+    if ($existentes -match "^`"$([regex]::Escape($v))`" ") {
+      throw ("Ya existe la VM $v en esta laptop. Si quedó a medias, bórrala solo a ella: " +
+        ".\aprovisionamiento\virtualbox\destruir-vm.ps1 -Nombre $v (y quítala de la tailnet). Si ya está bien, retoma con -Desde <fase siguiente>.")
+    }
   }
 }
 
@@ -285,7 +293,7 @@ if ((& `$vbm list runningvms) -match '^"$vm" ') { 'encendida otra vez $vm'; exit
         Write-Host "  $($t.Name): FALLÓ: $($errores -join ' ')" -ForegroundColor Red
       }
     }
-    if ($fallas) { throw "Falló la creación en: $($fallas -join ', '). Revisa su .log, corrige y retoma con -Desde remotas -Solo $($fallas -join ',')" }
+    if ($fallas) { throw "Falló la creación en: $($fallas -join ', '). Revisa su .log, borra solo la VM a medias en esa laptop (destruir-vm.ps1 -Nombre <vm>) y retoma con -SoloRemotas -Solo $($fallas -join ','); después -Desde make" }
   }
 
   # --- 7. make crear en ctl01 ---
