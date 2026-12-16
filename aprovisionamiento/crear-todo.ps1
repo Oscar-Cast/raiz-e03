@@ -11,7 +11,7 @@
                  a la vez (UnaALaVez): crea dc01, la apaga, crea mail01 y vuelve a encender dc01.
     3. ctl01     virtualbox/crear-vm.ps1 -Nombre hq-xal-ctl01, copia su llave y corre
                  ctl01/preparar-ctl01.sh (herramientas, repositorio, .vault_pass, colecciones).
-    4. azure     az login --use-device-code en ctl01 (lo único interactivo: abrir el enlace y el código).
+    4. azure     az login --use-device-code (con permiso de Graph) en ctl01 si falta el token de ARM o el de Graph.
     5. locales   virtualbox/crear-vm.ps1 para mon01, ldap01 e idp01.
     6. esperar   a que terminen las VMs de las otras laptops.
     7. make      en ctl01: make crear (nube con Terraform, tailnet, esperar las 12, aplicar, aplicar
@@ -264,11 +264,16 @@ if ((& `$vbm list runningvms) -match '^"$vm" ') { 'encendida otra vez $vm'; exit
 
   # --- 4. azure (interactivo) ---
   Set-Fase 'azure' {
-    Invoke-Nativo { & ssh -o BatchMode=yes -p $puertoCtl "$Usuario@127.0.0.1" 'az account show -o none' 2>$null }
+    # Terraform (azurerm) necesita un token de ARM y otro de Microsoft Graph; con MFA el de Graph se pide
+    # aparte (AADSTS50076). az account show no basta: se piden los dos tokens.
+    $tokens = 'az account get-access-token -o none && az account get-access-token --resource-type ms-graph -o none'
+    Invoke-Nativo { & ssh -o BatchMode=yes -p $puertoCtl "$Usuario@127.0.0.1" $tokens 2>$null }
     if ($LASTEXITCODE -ne 0) {
       Write-Host 'Inicia sesión en Azure: abre el enlace, escribe el código y elige la cuenta del equipo.' -ForegroundColor Yellow
-      & ssh -t -p $puertoCtl "$Usuario@127.0.0.1" 'az login --use-device-code -o none'
+      & ssh -t -p $puertoCtl "$Usuario@127.0.0.1" 'az login --use-device-code --scope https://graph.microsoft.com//.default -o none'
       if ($LASTEXITCODE -ne 0) { throw 'az login no terminó bien' }
+      Invoke-Nativo { & ssh -o BatchMode=yes -p $puertoCtl "$Usuario@127.0.0.1" $tokens 2>$null }
+      if ($LASTEXITCODE -ne 0) { throw 'Después del az login sigue sin haber token de ARM o de Graph' }
     }
   }
 

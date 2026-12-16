@@ -76,6 +76,18 @@ function Set-Fase([string]$fase, [scriptblock]$bloque) {
   }
 }
 
+# --- Antes de confirmar: sesión de Azure en ctl01 con token de ARM y de Graph ---
+# Sin el de Graph, make destruir falla en Terraform (AADSTS50076) y la destrucción queda a medias.
+if (-not (Test-Ctl)) { throw "No entro a ctl01 (127.0.0.1:$puertoCtl): sin él no se puede destruir la nube con código. No se borró nada." }
+$tokens = 'az account get-access-token -o none && az account get-access-token --resource-type ms-graph -o none'
+Invoke-Nativo { & ssh @sshCtl $tokens 2>$null } | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  Write-Host 'Falta la sesión de Azure (ARM o Graph) en ctl01. Abre el enlace, escribe el código y elige la cuenta del equipo.' -ForegroundColor Yellow
+  & ssh -t -p $puertoCtl "$Usuario@127.0.0.1" 'az login --use-device-code --scope https://graph.microsoft.com//.default -o none'
+  Invoke-Nativo { & ssh @sshCtl $tokens 2>$null } | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Sigue sin haber token de ARM o de Graph en ctl01. No se borró nada.' }
+}
+
 # --- Confirmación de la persona (CLAUDE.md, regla 7) ---
 Write-Host @"
 Esto BORRA, sin vuelta atrás:

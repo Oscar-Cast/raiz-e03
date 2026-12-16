@@ -46,7 +46,7 @@ falla y dice cómo retomar (`-Desde <fase>`). Tiempos por fase en `%USERPROFILE%
 | `TS_AUTHKEY` | authkey de Tailscale reutilizable con `tag:raiz` (= `vault_tailscale_authkey`) |
 | `RAIZ_WIN_ANSIBLE_PASSWORD` | usuario `ansible` de las Windows (= `vault_win_ansible_password`) |
 | `RAIZ_VAULT_PASS` | contraseña de Ansible Vault (queda como `.vault_pass` en ctl01) |
-| `az login` | inicio de sesión en Azure (enlace y código; el único paso interactivo) |
+| `az login` | inicio de sesión en Azure con permiso de Graph (enlace y código; el único paso interactivo). `crear-todo` y `destruir-todo` lo piden solos si falta el token de ARM o el de Graph |
 
 Qué VM va en qué laptop y con qué usuario SSH: `aprovisionamiento/laptops.psd1` e `inventario/hosts.yml`
 (`anfitrion`). Tiempos esperados: ver `docs/runbook.md`, sección "Crear y destruir todo".
