@@ -22,7 +22,7 @@ Las contraseñas se escriben aquí como `<SECRETO>`.
 |---|---|---|---|
 | orquestador | VirtualBox | hq-xal-mon01, hq-xal-ldap01, hq-xal-idp01 (hq-xal-ctl01 aparte, #72) | `crear-vm.ps1 -Nombre <host>`: crea **y prepara** sin entrar a la VM (#69) |
 | abdel | **VMware Workstation** | hq-xal-hv01 (Proxmox), ben-coa-srv01, ben-coa-mail01, ben-coa-nas01 | `aprovisionamiento/vmware/crear-vm.ps1` |
-| fatima | VirtualBox | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) | A mano |
+| fatima | VirtualBox | ben-cor-dc01, ben-cor-mail01 (Windows Server 2025) | `aprovisionamiento/windows/crear-vm.ps1`: clon enlazado de la imagen base (#96) |
 
 Las tres laptops siguen la **misma interfaz** (decisión en #80): `aprovisionamiento/<carpeta>/crear-vm.ps1
 -Nombre <host> [-Prueba -Perfil <host>]`, secretos solo en variables de entorno, código de salida 0 =
@@ -62,7 +62,11 @@ VM preparada, y una línea por VM en `tiempos.csv` (`fecha,nombre,perfil,crear_s
   `pci-0000:00:0d.0-ata-N`). Si no, el rol no encuentra los discos.
   `configuracion/virtualizacion/proxmox/README.md` también da por hecho VMware para hv01 (`vmbr0` por
   NAT y sin virtualización anidada por Hyper-V/WSL2).
-- **Windows Server 2025:** se instala a mano con los mismos dos adaptadores.
+- **Windows Server 2025 (laptop de Fátima):** `aprovisionamiento/windows/crear-vm.ps1 -Nombre <host>` clona
+  la imagen base (`raiz-base-ws2025-core` para dc01, `-gui` para mail01), la renombra y la prepara con la IP
+  de la ficha y Tailscale, sin entrar a ella. Las bases se crean una vez con `crear-base.ps1 -Tipo core|gui`.
+  Desde ctl01 se lanza por SSH con `lanzar-remoto.ps1`. Detalles en
+  [aprovisionamiento/windows/README.md](../aprovisionamiento/windows/README.md).
 - No cambies la red desde la interfaz del hipervisor después de crear la VM: el adaptador 1 es NAT
   y el 2 es Puente.
 
