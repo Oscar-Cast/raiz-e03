@@ -7,7 +7,8 @@
   Fases (cada una mide su tiempo; se detiene en la primera falla y dice cómo retomar):
     1. revisar   secretos, llave del nodo de control, SSH a las otras laptops y que no existan las VMs.
     2. remotas   en paralelo, por SSH: lanzar-remoto.ps1 en la laptop de Abdel (hv01, Coatepec) y en
-                 la de Fátima (dc01 y luego mail01), en el orden de laptops.psd1.
+                 la de Fátima (dc01 y luego mail01), en el orden de laptops.psd1. En la de Fátima, una
+                 a la vez (UnaALaVez): crea dc01, la apaga, crea mail01 y vuelve a encender dc01.
     3. ctl01     virtualbox/crear-vm.ps1 -Nombre hq-xal-ctl01, copia su llave y corre
                  ctl01/preparar-ctl01.sh (herramientas, repositorio, .vault_pass, colecciones).
     4. azure     az login --use-device-code en ctl01 (lo único interactivo: abrir el enlace y el código).
@@ -170,7 +171,34 @@ try {
       Write-Host "  $l ($($c.Ssh)): $($c.Vms -join ', ')  → registro $log"
       $script:trabajos += Start-Job -Name $l -ArgumentList $c, $entrada, $log, $csv -ScriptBlock {
         param($c, $entrada, $log, $csv)
+        # Corre PowerShell en esa laptop sin líos de comillas (su shell de SSH puede ser cmd o PowerShell)
+        function Invoke-Remoto([string]$codigo) {
+          $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("`$ProgressPreference = 'SilentlyContinue'; $codigo"))
+          $ErrorActionPreference = 'Continue'
+          & ssh -o BatchMode=yes -o ServerAliveInterval=30 $c.Ssh "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $b64" 2>&1 |
+            Where-Object { "$_" -notmatch 'post-quantum|store now|upgraded|openssh.com/pq' } | ForEach-Object { "$_" }
+        }
+        $vbmRemoto = "(Join-Path `$env:ProgramFiles 'Oracle\VirtualBox\VBoxManage.exe')"
+        $creadas = @()
         foreach ($vm in $c.Vms) {
+          if ($c.UnaALaVez -and $creadas) {
+            # Apaga la anterior antes de crear la siguiente: ACPI y, si no responde en 60 s, poweroff. Windows
+            # Server sin sesión iniciada ignora el botón (directiva "apagar sin iniciar sesión" desactivada);
+            # la VM aún no tiene AD ni datos, así que el poweroff no tiene riesgo práctico.
+            $prev = $creadas[-1]
+            Invoke-Remoto @"
+`$vbm = $vbmRemoto
+function Corre { [bool]((& `$vbm list runningvms) -match '^"$prev" ') }
+if (Corre) {
+  & `$vbm controlvm $prev acpipowerbutton 2>`$null | Out-Null
+  `$limite = (Get-Date).AddSeconds(60)
+  while ((Corre) -and (Get-Date) -lt `$limite) { Start-Sleep -Seconds 5 }
+  if (Corre) { & `$vbm controlvm $prev poweroff 2>`$null | Out-Null; Start-Sleep -Seconds 5 }
+}
+if (Corre) { 'sigue encendida'; exit 1 } else { 'apagada $prev para crear $vm'; exit 0 }
+"@ | ForEach-Object { [IO.File]::AppendAllText($log, "$_`n") }
+            if ($LASTEXITCODE -ne 0) { throw "No pude apagar $prev antes de crear $vm (ver $log)" }
+          }
           $reloj = [Diagnostics.Stopwatch]::StartNew()
           [IO.File]::AppendAllText($log, ("`n=== {0:HH:mm:ss} {1}`n" -f (Get-Date), $vm))
           $remoto = "powershell -NoProfile -ExecutionPolicy Bypass -File $($c.Repo)\aprovisionamiento\$($c.Crear)\lanzar-remoto.ps1 -Nombre $vm -SecretosPorEntrada"
@@ -186,6 +214,27 @@ try {
           [IO.File]::AppendAllText($csv, "$(Get-Date -Format s),vm $vm,$s,$res`n")
           if ($p.ExitCode -ne 0) { throw "$vm terminó con código $($p.ExitCode) (ver $log)" }
           "$vm lista en $s s"
+          $creadas += $vm
+        }
+        if ($c.UnaALaVez) {
+          # Enciende otra vez las anteriores, con ventana, dentro de la sesión de escritorio (tarea Interactive)
+          foreach ($vm in ($creadas | Select-Object -SkipLast 1)) {
+            Invoke-Remoto @"
+`$vbm = $vbmRemoto
+`$tarea = 'encender $vm'; `$ruta = '\RAIZ\'
+`$usuario = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+`$accion = New-ScheduledTaskAction -Execute `$vbm -Argument 'startvm $vm --type gui'
+`$principal = New-ScheduledTaskPrincipal -UserId `$usuario -LogonType Interactive -RunLevel Limited
+Register-ScheduledTask -TaskName `$tarea -TaskPath `$ruta -Action `$accion -Principal `$principal -Force | Out-Null
+Start-ScheduledTask -TaskName `$tarea -TaskPath `$ruta
+`$limite = (Get-Date).AddMinutes(2)
+while (-not ((& `$vbm list runningvms) -match '^"$vm" ') -and (Get-Date) -lt `$limite) { Start-Sleep -Seconds 3 }
+Unregister-ScheduledTask -TaskName `$tarea -TaskPath `$ruta -Confirm:`$false -ErrorAction SilentlyContinue
+if ((& `$vbm list runningvms) -match '^"$vm" ') { 'encendida otra vez $vm'; exit 0 } else { 'no arrancó $vm'; exit 1 }
+"@ | ForEach-Object { [IO.File]::AppendAllText($log, "$_`n") }
+            if ($LASTEXITCODE -ne 0) { throw "No pude volver a encender $vm (ver $log); enciéndela a mano con ventana" }
+            "$vm encendida otra vez"
+          }
         }
       }
     }
