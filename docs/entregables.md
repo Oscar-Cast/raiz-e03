@@ -19,4 +19,4 @@
 | Video | Qué muestra | Duración real | Enlace |
 |---|---|---|---|
 | H2 | `make crear ENTORNO=dev LIMITE='hq_xal:ben_coa:nube'` desde la nube vacía hasta "Listo" | 21 min 33 s | [carpeta de videos](https://drive.google.com/drive/folders/1zlul2CaFuCgP8GapGm7clOlEa-u8JqKE?usp=sharing) |
-| Final | `make crear` con todos los sitios (Windows desde el clon de la imagen base) + tablero en verde + portal HTTPS | *anotar* | [carpeta de videos](https://drive.google.com/drive/folders/1zlul2CaFuCgP8GapGm7clOlEa-u8JqKE?usp=sharing) |
+| Final | `make crear` con todos los sitios (Windows desde el clon de la imagen base) + tablero en verde + portal HTTPS | 9 min 44 s (editado y acelerado; la corrida real del 15-dic tomó varias horas por los arreglos #134, #135 y #136) | [carpeta de videos](https://drive.google.com/drive/folders/1zlul2CaFuCgP8GapGm7clOlEa-u8JqKE?usp=sharing) |
