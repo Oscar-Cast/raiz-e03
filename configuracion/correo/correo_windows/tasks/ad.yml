@@ -30,9 +30,23 @@
       }
 
 - name: DNS del adaptador de la ficha apunta al DC
-  ansible.windows.win_dns_client:
-    adapter_names: Puente-ficha
-    dns_servers: ["{{ correo_dc_ip }}"]
+  # El adaptador se busca por su IP de la ficha, no por nombre: crear-vm.ps1 no lo renombra
+  # (en una VM nueva se llama "Ethernet 2"; "Puente-ficha" era de una VM preparada a mano).
+  ansible.windows.win_powershell:
+    parameters:
+      ip: "{{ ip_ficha }}"
+      dc: "{{ correo_dc_ip }}"
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param([string]$ip, [string]$dc)
+      $Ansible.Changed = $false
+      $dir = Get-NetIPAddress -AddressFamily IPv4 -IPAddress $ip -ErrorAction SilentlyContinue | Select-Object -First 1
+      if (-not $dir) { throw "Ningún adaptador tiene la IP de la ficha $ip" }
+      $actual = @((Get-DnsClientServerAddress -InterfaceIndex $dir.InterfaceIndex -AddressFamily IPv4).ServerAddresses)
+      if (($actual -join ',') -ne $dc) {
+        if (-not $Ansible.CheckMode) { Set-DnsClientServerAddress -InterfaceIndex $dir.InterfaceIndex -ServerAddresses $dc }
+        $Ansible.Changed = $true
+      }
 
 - name: Unir ben-cor-mail01 al dominio de AD
   microsoft.ad.membership:
