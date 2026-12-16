@@ -8,7 +8,7 @@
 | 4 | Ficha técnica as-built | [`as-built.md`](as-built.md) | Listo |
 | 5 | Informe de rendimiento con correlación con el monitoreo | [`pruebas-carga/`](pruebas-carga/README.md) | Listo (Abdel) |
 | 6 | Runbook con RTO medido por componente | [`runbook.md`](runbook.md#rto-por-componente-87) | Listo; faltan los RTO marcados "por medir" |
-| 7 | Video sin cortes de la construcción desde vacío hasta el tablero en verde | H2 (HQ + BEN-COA + nube, 21 min 33 s) y video final: *enlace* | Pendiente de subir el enlace |
+| 7 | Video sin cortes de la construcción desde vacío hasta el tablero en verde | H2 (HQ + BEN-COA + nube, 21 min 33 s) y video final: [carpeta de videos](https://drive.google.com/drive/folders/1zlul2CaFuCgP8GapGm7clOlEa-u8JqKE?usp=sharing) | Listo |
 | 8 | Evidencia de costos y destrucción de la nube | [`costos.md`](costos.md) | Falta la captura de *Cost analysis* y el `make destruir` final |
 | 9 | Declaración de uso de fuentes e IA | [`declaracion-ia.md`](declaracion-ia.md) | Falta la parte de Fátima y Abdel |
 | — | Evidencia de que no hay secretos en el historial | [`evidencias/secretos.md`](evidencias/secretos.md) | Listo (0 hallazgos) |
@@ -18,5 +18,5 @@
 
 | Video | Qué muestra | Duración real | Enlace |
 |---|---|---|---|
-| H2 | `make crear ENTORNO=dev LIMITE='hq_xal:ben_coa:nube'` desde la nube vacía hasta "Listo" | 21 min 33 s | *pegar enlace* |
-| Final | `make crear` con todos los sitios (Windows desde el clon de la imagen base) + tablero en verde + portal HTTPS | *anotar* | *pegar enlace* |
+| H2 | `make crear ENTORNO=dev LIMITE='hq_xal:ben_coa:nube'` desde la nube vacía hasta "Listo" | 21 min 33 s | [carpeta de videos](https://drive.google.com/drive/folders/1zlul2CaFuCgP8GapGm7clOlEa-u8JqKE?usp=sharing) |
+| Final | `make crear` con todos los sitios (Windows desde el clon de la imagen base) + tablero en verde + portal HTTPS | *anotar* | [carpeta de videos](https://drive.google.com/drive/folders/1zlul2CaFuCgP8GapGm7clOlEa-u8JqKE?usp=sharing) |
