@@ -76,8 +76,31 @@ if ($Interno) {
     if ($datos.RedPuente) { $argumentos += @('-RedPuente', $datos.RedPuente) }
     $datos = $null
     $ErrorActionPreference = 'Continue'   # en PS 5.1 el stderr de un programa no debe cortar esto
-    & powershell.exe @argumentos 2>&1 | ForEach-Object { "$_" } | Out-File -FilePath $log -Append -Encoding utf8
-    $codigo = $LASTEXITCODE
+    # Se espera al PROCESO, no al fin de su salida: con '& powershell.exe ... | Out-File' el envoltorio
+    # se quedaba esperando aunque crear-vm.ps1 ya hubiera terminado, porque un proceso que este lanza y
+    # que sigue vivo (vmware-vmx al encender la VM) hereda la salida y nunca la cierra (#133, hv01 el
+    # 15-dic). La salida del hijo va a un archivo y se copia a salida.log mientras corre.
+    $hijo = Join-Path $Interno 'hijo.log'; $hijoErr = Join-Path $Interno 'hijo-err.log'
+    $lista = $argumentos | ForEach-Object { if ("$_" -match '\s') { '"' + $_ + '"' } else { "$_" } }
+    $p = Start-Process powershell.exe -ArgumentList $lista -RedirectStandardOutput $hijo -RedirectStandardError $hijoErr -WindowStyle Hidden -PassThru
+    $null = $p.Handle   # PS 5.1: sin tomar el handle, ExitCode queda vacío al terminar
+    $copiado = 0
+    $copiar = {
+      if (-not (Test-Path $hijo)) { return }
+      $fs = [IO.File]::Open($hijo, 'Open', 'Read', 'ReadWrite')
+      try {
+        if ($fs.Length -gt $copiado) {
+          [void]$fs.Seek($copiado, 'Begin')
+          $nuevo = (New-Object IO.StreamReader($fs, [Console]::OutputEncoding)).ReadToEnd()
+          $script:copiado = $fs.Length
+          if ($nuevo) { [IO.File]::AppendAllText($log, $nuevo, [Text.Encoding]::UTF8) }
+        }
+      } finally { $fs.Dispose() }
+    }
+    while (-not $p.WaitForExit(2000)) { & $copiar }
+    & $copiar
+    if ((Test-Path $hijoErr) -and (Get-Item $hijoErr).Length) { [IO.File]::AppendAllText($log, [IO.File]::ReadAllText($hijoErr, [Console]::OutputEncoding), [Text.Encoding]::UTF8) }
+    $codigo = $p.ExitCode
   } catch {
     "ERROR en el envoltorio: $_" | Out-File -FilePath $log -Append -Encoding utf8
   } finally {
