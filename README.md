@@ -3,8 +3,7 @@
 Infraestructura de Grupo Litoral Café S.A. de C.V. reconstruible desde cero
 (Administración Avanzada de Servicios · UV · FEI · LICIC).
 
-> Reemplaza `eNN` por su número de equipo en: este README, `Makefile` (variable `EQUIPO`)
-> e `inventario/group_vars/all/main.yml`.
+
 
 ## Equipo
 
