@@ -248,11 +248,11 @@ powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\crear-todo.ps1     
 | Fase de crear-todo | Qué hace | Si falla |
 |---|---|---|
 | revisar | secretos, llave de ctl01, SSH a loki y honeyclown, repos en `main`, que no existan las VMs | lo dice el mensaje; nada se creó |
-| remotas | en paralelo: `lanzar-remoto.ps1` de Abdel (hv01, nas01, srv01, mail01) y de Fátima (dc01, mail01) | `-Desde remotas -Solo abdel` (o `fatima`) después de borrar la VM a medias |
+| remotas | en paralelo: `lanzar-remoto.ps1` de Abdel (hv01, nas01, srv01, mail01) y de Fátima (dc01, mail01) | borrar solo la VM a medias en esa laptop (`destruir-vm.ps1 -Nombre <vm>`) y `-SoloRemotas -Solo abdel` (o `fatima`); luego `-Desde make` |
 | ctl01 | `virtualbox\crear-vm.ps1 -Nombre hq-xal-ctl01` + llave + `ctl01/preparar-ctl01.sh` | borrar ctl01 (`virtualbox\destruir-vm.ps1`) y `-Desde ctl01` |
 | azure | `az login --use-device-code` en ctl01 | `-Desde azure` |
 | locales | mon01, ldap01, idp01 | borrar la VM a medias y `-Desde locales` |
-| esperar | espera los trabajos remotos (avance en `%USERPROFILE%\raiz-crear\<fecha>\<laptop>.log`) | `-Desde remotas -Solo <laptop>` |
+| esperar | espera los trabajos remotos (avance en `%USERPROFILE%\raiz-crear\<fecha>\<laptop>.log`) | igual que remotas: borrar solo la VM a medias, `-SoloRemotas -Solo <laptop>` y luego `-Desde make` |
 | make | en ctl01: `make crear ENTORNO=dev CREADOS=...` | dentro de ctl01: `make crear ENTORNO=dev DESDE=<fase>` |
 
 Después de crear: contraseñas de las personas (paso 5b) y OTP de `ti` (paso 6): no son código.
