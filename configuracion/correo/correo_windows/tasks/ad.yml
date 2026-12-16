@@ -29,9 +29,11 @@
         $Ansible.Changed = $true
       }
 
-- name: DNS del adaptador de la ficha apunta al DC
-  # El adaptador se busca por su IP de la ficha, no por nombre: crear-vm.ps1 no lo renombra
-  # (en una VM nueva se llama "Ethernet 2"; "Puente-ficha" era de una VM preparada a mano).
+- name: DNS de los adaptadores apunta al DC
+  # Todos los adaptadores (menos Tailscale) usan el DNS del DC, que reenvía lo de internet: si el NAT
+  # conserva otro DNS con la misma métrica, Windows le pregunta primero, recibe "no existe" por el
+  # dominio de AD y la unión falla. El de la ficha se busca por su IP, no por nombre: crear-vm.ps1 no
+  # lo renombra (en una VM nueva se llama "Ethernet 2"; "Puente-ficha" era de una VM preparada a mano).
   ansible.windows.win_powershell:
     parameters:
       ip: "{{ ip_ficha }}"
@@ -40,13 +42,16 @@
       [CmdletBinding(SupportsShouldProcess)]
       param([string]$ip, [string]$dc)
       $Ansible.Changed = $false
-      $dir = Get-NetIPAddress -AddressFamily IPv4 -IPAddress $ip -ErrorAction SilentlyContinue | Select-Object -First 1
-      if (-not $dir) { throw "Ningún adaptador tiene la IP de la ficha $ip" }
-      $actual = @((Get-DnsClientServerAddress -InterfaceIndex $dir.InterfaceIndex -AddressFamily IPv4).ServerAddresses)
-      if (($actual -join ',') -ne $dc) {
-        if (-not $Ansible.CheckMode) { Set-DnsClientServerAddress -InterfaceIndex $dir.InterfaceIndex -ServerAddresses $dc }
-        $Ansible.Changed = $true
+      if (-not (Get-NetIPAddress -AddressFamily IPv4 -IPAddress $ip -ErrorAction SilentlyContinue)) { throw "Ningún adaptador tiene la IP de la ficha $ip" }
+      $adaptadores = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notlike '*Tailscale*' }
+      foreach ($a in $adaptadores) {
+        $actual = @((Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4).ServerAddresses)
+        if (($actual -join ',') -ne $dc) {
+          if (-not $Ansible.CheckMode) { Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses $dc }
+          $Ansible.Changed = $true
+        }
       }
+      if ($Ansible.Changed -and -not $Ansible.CheckMode) { Clear-DnsClientCache }
 
 - name: Unir ben-cor-mail01 al dominio de AD
   microsoft.ad.membership:
