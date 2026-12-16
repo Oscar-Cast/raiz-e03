@@ -84,8 +84,12 @@ No hay webmail: se entra con un cliente IMAP (Thunderbird, o el Correo de Window
 - **¿Dónde están los secretos?** En `inventario/group_vars/all/vault.yml`, cifrado con Ansible
   Vault. La clave (`.vault_pass`) solo está en ctl01 y no se versiona. `make secretos` (gitleaks)
   revisa todo el historial: 0 hallazgos (`docs/evidencias/secretos.md`).
-- **¿Qué pasa si se pierde ctl01?** El repositorio está en GitHub. Se crea otra VM, se clona,
-  se pone `.vault_pass` (única entrada manual) y `make crear`.
+- **¿Qué pasa si se pierde ctl01?** El repositorio está en GitHub. `crear-todo.ps1` lo crea primero
+  (`virtualbox\crear-vm.ps1 -Nombre hq-xal-ctl01`) y `ctl01/preparar-ctl01.sh` instala las herramientas,
+  clona y pone `.vault_pass`. Entradas manuales: los secretos al empezar y `az login`.
+- **¿Cuál es el punto de entrada único?** `aprovisionamiento\crear-todo.ps1` para crear las 12 VMs y la
+  nube, y `aprovisionamiento\destruir-todo.ps1` para destruirlo todo, en la laptop del orquestador
+  (README). Las otras laptops se manejan por SSH sobre Tailscale (`laptops.psd1`).
 - **¿Por qué Tailscale?** Las VMs viven en tres laptops en tres casas. Sin abrir puertos, con ACL
   por etiqueta `tag:raiz` (ADR 0001, `docs/tailscale-acl.hujson`). En `lan` no se usa.
 - **¿Qué se hizo con IA y cómo se verificó?** Ver `docs/declaracion-ia.md`. Nada entró sin PR, sin

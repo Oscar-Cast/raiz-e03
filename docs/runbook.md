@@ -234,7 +234,38 @@ make respaldo-probar ENTORNO=dev   # baja de Blob el último, lo restaura en una
 
 Tiempo medido (RTO de la base): ver la tabla del #87.
 
-## Destruir
+## Crear y destruir todo: un comando cada uno (#72)
+
+Los dos corren en la **laptop del orquestador** (PowerShell, raíz del repositorio). Requisitos,
+variables y secretos: `README.md`. Las otras dos laptops solo necesitan estar encendidas, con la
+sesión de Windows iniciada, Tailscale conectado y el repositorio en `main`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\destruir-todo.ps1   # pide "DESTRUIR e03" y TS_API_KEY
+powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\crear-todo.ps1      # pide 4 secretos; az login a la mitad
+```
+
+| Fase de crear-todo | Qué hace | Si falla |
+|---|---|---|
+| revisar | secretos, llave de ctl01, SSH a loki y honeyclown, repos en `main`, que no existan las VMs | lo dice el mensaje; nada se creó |
+| remotas | en paralelo: `lanzar-remoto.ps1` de Abdel (hv01, nas01, srv01, mail01) y de Fátima (dc01, mail01) | `-Desde remotas -Solo abdel` (o `fatima`) después de borrar la VM a medias |
+| ctl01 | `virtualbox\crear-vm.ps1 -Nombre hq-xal-ctl01` + llave + `ctl01/preparar-ctl01.sh` | borrar ctl01 (`virtualbox\destruir-vm.ps1`) y `-Desde ctl01` |
+| azure | `az login --use-device-code` en ctl01 | `-Desde azure` |
+| locales | mon01, ldap01, idp01 | borrar la VM a medias y `-Desde locales` |
+| esperar | espera los trabajos remotos (avance en `%USERPROFILE%\raiz-crear\<fecha>\<laptop>.log`) | `-Desde remotas -Solo <laptop>` |
+| make | en ctl01: `make crear ENTORNO=dev CREADOS=...` | dentro de ctl01: `make crear ENTORNO=dev DESDE=<fase>` |
+
+Después de crear: contraseñas de las personas (paso 5b) y OTP de `ti` (paso 6): no son código.
+
+Destruir: respaldo (llave de ctl01 + `~/raiz-crear`) → nube (`make destruir CONFIRMAR=si`) →
+evidencia (`%USERPROFILE%\raiz-evidencia\<fecha>\`) → tailnet (`tailscale-borrar.sh` con las 10 VMs
+locales) → remotas (`destruir-vm.ps1` en cada laptop) → locales (ctl01 al final). Si falla una
+fase, `-Desde <fase>`; lo ya borrado no se repite.
+
+Tiempos medidos (prueba completa del 2026-12-15): ver `%USERPROFILE%\raiz-crear\<fecha>\tiempos.csv`
+y la tabla de RTO.
+
+## Destruir (por partes)
 
 **Explícalo al equipo y espera la confirmación antes de ejecutar cualquiera de estos comandos.**
 - Nube: `make destruir` (Terraform pide confirmación; `CONFIRMAR=si` la omite). Con `TS_API_KEY`
@@ -243,8 +274,9 @@ Tiempo medido (RTO de la base): ver la tabla del #87.
   Deja la evidencia (condición de aprobación 3) en `~/raiz-crear/<fecha>-destruir.log`.
   Se pierden los datos de PostgreSQL: al arrancar con la base vacía, el portal vuelve a cargar los
   lotes de demostración (`contenedores/portal/app/main.py`).
-- VMs locales: apagar y eliminar desde su hipervisor, y quitar las máquinas en la consola de
-  Tailscale. VMs de Abdel (VMware): `aprovisionamiento\vmware\destruir-vm.ps1 -Nombre <host>`.
+- VMs locales: `aprovisionamiento\virtualbox\destruir-vm.ps1 -Nombre <host>` (orquestador y
+  Fátima) o `aprovisionamiento\vmware\destruir-vm.ps1 -Nombre <host>` (Abdel), y quitar la máquina
+  de la tailnet (`scripts/tailscale-borrar.sh <host>` en ctl01 con `TS_API_KEY`, o la consola).
 - **Reconstruir un solo host** (simulacro; contrato #83): VMs de Abdel con
   `aprovisionamiento\vmware\reconstruir-vm.ps1 -Nombre <host> -UsuariosGitHub <...>` (llave en
   `$env:TS_AUTHKEY`). Borra y recrea la VM, la deja en la tailnet y anota el RTO en
