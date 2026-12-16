@@ -112,11 +112,27 @@ if (-not $existe) {
       Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
     if (-not $Iso) { throw 'No encontré la ISO de Debian 13 en Descargas; usa -Iso <ruta>' }
   }
-  if (-not $Puente) {
+  if (-not $Puente -and $Nombre -ne 'hq-xal-ctl01') {
     # La misma tarjeta que usa el nodo de control
     $Puente = (Invoke-Nativo { & $vbm showvminfo hq-xal-ctl01 --machinereadable 2>$null } |
       Select-String '^bridgeadapter2="(.*)"').Matches.Groups[1].Value
-    if (-not $Puente) { throw 'No pude deducir la tarjeta puente de hq-xal-ctl01; usa -Puente <nombre>' }
+  }
+  if (-not $Puente) {
+    # Sin ctl01 (entorno vacío, #72): la tarjeta física encendida que lleva la ruta por omisión,
+    # entre las que VirtualBox puede usar de puente (mismo criterio que windows/comun.ps1).
+    $puentes = @{}; $n = $null
+    foreach ($l in (& $vbm list bridgedifs)) {
+      if ("$l" -match '^Name:\s+(.*)$') { $n = $Matches[1].Trim() }
+      elseif ("$l" -match '^Status:\s+Up' -and $n) { $puentes[$n] = $true }
+    }
+    $Puente = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ForEach-Object {
+      $t = Get-NetAdapter -InterfaceIndex $_.ifIndex -ErrorAction SilentlyContinue
+      if ($t -and $t.Status -eq 'Up' -and $puentes.ContainsKey($t.InterfaceDescription) -and
+          $t.InterfaceDescription -notmatch 'Hyper-V|VirtualBox|Virtual|Loopback|VPN|TAP|Tailscale|WireGuard|ZeroTier') {
+        [pscustomobject]@{ Tarjeta = $t.InterfaceDescription; Metrica = $_.RouteMetric }
+      }
+    } | Sort-Object Metrica | Select-Object -First 1 -ExpandProperty Tarjeta
+    if (-not $Puente) { throw 'No pude deducir la tarjeta puente; usa -Puente <nombre> (VBoxManage list bridgedifs)' }
   }
 }
 
