@@ -4,7 +4,7 @@ Correo de **`litoralcafe.mx`** con **hMailServer 5.7.2** (ver ADR 0003). Respond
 de U3: la factura a un cliente europeo llega a spam porque sale de un dominio personal.
 
 ## Qué hace
-1. Une la VM a `ad.litoralcafe.mx` (DNS del adaptador `Puente-ficha` al DC; Tailscale no toma el
+1. Une la VM a `ad.litoralcafe.mx` (solo IPv4 y DNS al DC en todos los adaptadores menos Tailscale: un hotspot anuncia su DNS por IPv6 y le gana al DC; el de la ficha se busca por su IP, no por su nombre; Tailscale no toma el
    DNS; SSH y ping en todos los perfiles de firewall). Tailscale arranca con retraso y los servicios
    tienen 3 min para arrancar (`correo_servicios_espera_ms`): con poca RAM quedaba detenido al encender.
    Ese tiempo vale para todos los servicios y se fija en todos los entornos, aunque no haya Tailscale.
