@@ -1,0 +1,16 @@
+---
+# hq-xal-ctl01 resuelve sso.litoralcafe.mx (#127). `make verificar-servicios` corre ahí sso.py (#121):
+# el portal redirige a https://sso.litoralcafe.mx y en el laboratorio ese nombre no está en ningún
+# DNS. Mismo criterio que el rol del portal en nube-app01: la dirección con la que este host llega a
+# hq-xal-idp01 (Tailscale en dev, IP de la ficha en lan/final).
+
+- name: Dirección de hq-xal-idp01 vista desde el nodo de control
+  ansible.builtin.command: getent ahostsv4 {{ hostvars[groups['idp'][0]].ansible_host }}
+  register: comun_idp_getent
+  changed_when: false
+
+- name: Nombre público del IdP en /etc/hosts del nodo de control
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^\S+\s+sso\.{{ dominio_publico | regex_escape }}$'
+    line: "{{ comun_idp_getent.stdout_lines[0].split()[0] }} sso.{{ dominio_publico }}"

@@ -51,3 +51,9 @@
 
 - name: Tailscale espera la red al arrancar y se recupera solo (#120)
   ansible.builtin.import_tasks: tailscale.yml
+
+- name: El nodo de control resuelve el IdP por su nombre público (#127)
+  ansible.builtin.include_tasks: sso-control.yml
+  when:
+    - inventory_hostname in groups['control'] | default([])
+    - groups['idp'] | default([]) | length > 0
