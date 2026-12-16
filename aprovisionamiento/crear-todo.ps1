@@ -32,17 +32,23 @@
 .PARAMETER Desde
   Retoma desde una fase (remotas|ctl01|azure|locales|esperar|make). Con -Desde make solo corre make crear.
 .PARAMETER Solo
-  Solo esas laptops en la fase remotas (abdel, fatima): para repetir una que falló.
+  Solo esas laptops en la fase remotas (abdel, fatima).
+.PARAMETER SoloRemotas
+  Solo revisar, remotas y esperar, para repetir una laptop que falló sin tocar lo local (ctl01 y las
+  demás ya existen). Después: crear-todo.ps1 -Desde make. Ejemplo: -SoloRemotas -Solo fatima
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\crear-todo.ps1
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\crear-todo.ps1 -Desde make
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\aprovisionamiento\crear-todo.ps1 -SoloRemotas -Solo fatima
 #>
 [CmdletBinding()]
 param(
   [ValidateSet('remotas', 'ctl01', 'azure', 'locales', 'esperar', 'make')][string]$Desde = 'remotas',
   [ValidateSet('abdel', 'fatima')][string[]]$Solo = @('abdel', 'fatima'),
+  [switch]$SoloRemotas,
   [ValidateSet('dev', 'lan')][string]$Entorno = 'dev',
   [string]$Rama = 'main',
   [string]$LlaveCtl = (Join-Path $env:USERPROFILE '.ssh\raiz-ctl01_ed25519'),
@@ -90,6 +96,7 @@ function Invoke-SshEntrada([string[]]$argumentos, [string]$entrada) {
 function Set-Fase([string]$fase, [scriptblock]$bloque) {
   if ($fase -eq $Desde) { $script:activa = $true }
   if (-not $script:activa) { Write-Host "(salto la fase $fase)"; return }
+  if ($SoloRemotas -and $fase -notin @('remotas', 'esperar')) { Write-Host "(salto la fase ${fase}: -SoloRemotas)"; return }
   Write-Host ("`n=== {0:HH:mm:ss} fase {1}" -f (Get-Date), $fase) -ForegroundColor Cyan
   $reloj = [Diagnostics.Stopwatch]::StartNew(); $resultado = 'ok'
   try { & $bloque } catch { $resultado = 'error'; throw } finally {
@@ -104,11 +111,13 @@ function Set-Fase([string]$fase, [scriptblock]$bloque) {
 # --- 1. revisar (siempre) ---
 Write-Host ("=== {0:HH:mm:ss} revisar (registro en {1})" -f (Get-Date), $registros) -ForegroundColor Cyan
 if (-not (Test-Path $LlaveCtl)) { throw "Falta la llave del nodo de control en $LlaveCtl (destruir-todo.ps1 la respalda)" }
+if ($SoloRemotas -and $Desde -ne 'remotas') { throw '-SoloRemotas empieza siempre en la fase remotas: quita -Desde' }
 $i = [array]::IndexOf($fases, $Desde)
+$haceLocal = -not $SoloRemotas
 $necesita = @{}
 if ($i -le [array]::IndexOf($fases, 'remotas')) { $necesita.TS_AUTHKEY = 1; $necesita.RAIZ_WIN_ANSIBLE_PASSWORD = 1 }
-if ($i -le [array]::IndexOf($fases, 'locales')) { $necesita.TS_AUTHKEY = 1; $necesita.RAIZ_VM_CONTRASENA = 1 }
-if ($i -le [array]::IndexOf($fases, 'ctl01')) { $necesita.RAIZ_VAULT_PASS = 1 }
+if ($haceLocal -and $i -le [array]::IndexOf($fases, 'locales')) { $necesita.TS_AUTHKEY = 1; $necesita.RAIZ_VM_CONTRASENA = 1 }
+if ($haceLocal -and $i -le [array]::IndexOf($fases, 'ctl01')) { $necesita.RAIZ_VAULT_PASS = 1 }
 if ($necesita.RAIZ_VM_CONTRASENA) { Get-Secreto 'RAIZ_VM_CONTRASENA' 'Contraseña del usuario de las VMs Debian' | Out-Null }
 if ($necesita.TS_AUTHKEY) {
   if ((Get-Secreto 'TS_AUTHKEY' 'Authkey de Tailscale (tskey-auth-..., reutilizable, tag:raiz)') -notlike 'tskey-*') { throw 'TS_AUTHKEY debe empezar con tskey-' }
@@ -117,14 +126,32 @@ if ($necesita.RAIZ_WIN_ANSIBLE_PASSWORD) { Get-Secreto 'RAIZ_WIN_ANSIBLE_PASSWOR
 if ($necesita.RAIZ_VAULT_PASS) { Get-Secreto 'RAIZ_VAULT_PASS' 'Contraseña del vault' | Out-Null }
 
 if ($i -le [array]::IndexOf($fases, 'remotas')) {
+  # El commit de origin/<rama> que se espera en las tres laptops (esta sí tiene credenciales de GitHub)
+  Invoke-Nativo { & git -C $raiz fetch -q origin $Rama 2>$null } | Out-Null
+  $esperado = "$(Invoke-Nativo { & git -C $raiz rev-parse "origin/$Rama" 2>$null })".Trim()
   foreach ($l in $Solo) {
     $c = $laptops[$l]
-    $r = Invoke-Nativo { & ssh -o BatchMode=yes -o ConnectTimeout=15 $c.Ssh "git -C $($c.Repo) rev-parse --abbrev-ref HEAD" 2>$null }
+    $rama_ = "$(Invoke-Nativo { & ssh -o BatchMode=yes -o ConnectTimeout=15 $c.Ssh "git -C $($c.Repo) branch --show-current" 2>$null })".Trim()
     if ($LASTEXITCODE -ne 0) { throw "No entro por SSH a $($c.Ssh) ($l): revisa Tailscale y su OpenSSH" }
-    if ("$r".Trim() -ne $Rama) { throw "El repositorio de $l ($($c.Repo)) está en '$("$r".Trim())', no en ${Rama}: que haga git switch $Rama; git pull" }
+    $commit = "$(Invoke-Nativo { & ssh -o BatchMode=yes $c.Ssh "git -C $($c.Repo) rev-parse HEAD" 2>$null })".Trim()
+    if ($rama_ -ne $Rama) { throw "El repositorio de $l ($($c.Repo)) está en '$rama_', no en ${Rama}: que haga git switch $Rama; git pull" }
+    if ($esperado -and $commit -ne $esperado) {
+      throw "El repositorio de $l está en $($commit.Substring(0, 7)) y origin/$Rama en $($esperado.Substring(0, 7)): que haga git pull en su escritorio"
+    }
+    # Que no existan ya sus VMs: si no, crear-vm.ps1 se detiene tarde (en la fase esperar)
+    $nombres = ($c.Vms | ForEach-Object { "'$_'" }) -join ','
+    $codigo = "`$ProgressPreference = 'SilentlyContinue'; " + $(if ($c.Crear -eq 'vmware') {
+        "@($nombres) | Where-Object { Test-Path (Join-Path `$env:USERPROFILE ('Documents\Virtual Machines\raiz\' + `$_ + '\' + `$_ + '.vmx')) }"
+      } else {
+        "`$v = & (Join-Path `$env:ProgramFiles 'Oracle\VirtualBox\VBoxManage.exe') list vms; @($nombres) | Where-Object { `$v -match ('^""' + [regex]::Escape(`$_) + '"" ') }"
+      })
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($codigo))
+    $hay = @(Invoke-Nativo { & ssh -o BatchMode=yes $c.Ssh "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $b64" 2>$null } |
+      ForEach-Object { "$_".Trim() } | Where-Object { $_ -in $c.Vms })
+    if ($hay) { throw "Ya existen en la laptop de ${l}: $($hay -join ', '). Destrúyelas antes (destruir-todo.ps1)." }
   }
 }
-if ($i -le [array]::IndexOf($fases, 'locales')) {
+if ($haceLocal -and $i -le [array]::IndexOf($fases, 'locales')) {
   $existentes = & $vbm list vms
   $revisar = if ($i -le [array]::IndexOf($fases, 'ctl01')) { $laptops.orquestador.Vms } else { $locales }
   foreach ($v in $revisar) {
@@ -141,7 +168,7 @@ try {
       $entrada = ($c.Secretos | ForEach-Object { "$_=$([Environment]::GetEnvironmentVariable($_, 'Process'))" }) -join "`n"
       $log = Join-Path $registros "$l.log"
       Write-Host "  $l ($($c.Ssh)): $($c.Vms -join ', ')  → registro $log"
-      $trabajos += Start-Job -Name $l -ArgumentList $c, $entrada, $log, $csv -ScriptBlock {
+      $script:trabajos += Start-Job -Name $l -ArgumentList $c, $entrada, $log, $csv -ScriptBlock {
         param($c, $entrada, $log, $csv)
         foreach ($vm in $c.Vms) {
           $reloj = [Diagnostics.Stopwatch]::StartNew()
@@ -225,5 +252,6 @@ try {
   $vivos = @($trabajos | Where-Object { $_.State -eq 'Running' })
   if ($vivos) { Write-Host "Aviso: siguen corriendo en otras laptops: $($vivos.Name -join ', ') (Get-Job)" -ForegroundColor Yellow }
 }
+if ($SoloRemotas) { Write-Host "`nListo: VMs de $($Solo -join ', ') creadas. Sigue con: crear-todo.ps1 -Desde make" -ForegroundColor Green; return }
 [IO.File]::AppendAllText($csv, "$(Get-Date -Format s),total,$([math]::Round($total.Elapsed.TotalSeconds)),ok`n", (New-Object Text.UTF8Encoding $false))
 Write-Host ("`nListo: infraestructura creada y verificada en {0:hh\:mm\:ss}. Tiempos en {1}" -f $total.Elapsed, $csv) -ForegroundColor Green

@@ -80,7 +80,10 @@ function Set-Fase([string]$fase, [scriptblock]$bloque) {
 Write-Host @"
 Esto BORRA, sin vuelta atrás:
   - la nube del equipo $Equipo (Terraform destroy del grupo de recursos), y
-  - las VMs de las tres laptops: $($todasLocales -join ', ').
+  - las VMs de las tres laptops, también las de otras personas:
+      esta laptop        : $($laptops.orquestador.Vms -join ', ')
+      $($laptops.abdel.Ssh) (Abdel)   : $($laptops.abdel.Vms -join ', ')
+      $($laptops.fatima.Ssh) (Fátima): $($laptops.fatima.Vms -join ', ')
 Los datos que solo viven en esas VMs se pierden (contraseñas de personas, OTP, correo, base del portal
 salvo sus respaldos en Blob). No se tocan ISOs, imágenes base ni repositorios.
 "@ -ForegroundColor Yellow
